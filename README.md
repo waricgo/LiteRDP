@@ -2,7 +2,7 @@
 
 # LiteRDP
 
-**Ultra-lightweight, single-file portable Windows 10/11 (x64) native RDP client with Royal TS-style Smart Sizing, mini/locked windows, `.lrdp` direct launch, flexible device redirection, and Hyper-V / VirtualBox / VMware auto-start.**
+**Ultra-lightweight, single-file portable Windows 10/11 (x64) native RDP client with Smart Sizing, mini/locked windows, `.lrdp` direct launch, flexible device redirection, and Hyper-V / VirtualBox / VMware auto-start.**
 
 🇬🇧 **English** | 🇷🇺 **[Русский (README.ru.md)](README.ru.md)**
 
