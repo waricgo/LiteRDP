@@ -1,0 +1,590 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO;
+using System.Management;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace LiteRDP.Services
+{
+    public sealed class HyperVStartResult
+    {
+        public bool WasAlreadyRunning { get; set; }
+        public bool StartedNow { get; set; }
+        public string DetectedIpv4 { get; set; }
+    }
+
+    /// <summary>
+    /// Взаимодействие с Hyper-V через WMI (root\virtualization\v2) с резервным запуском через UAC,
+    /// автоопределением IPv4-адреса ВМ и проверкой готовности порта RDP.
+    /// </summary>
+    public static class HyperVService
+    {
+        private const string HyperVScopePath = @"\\.\root\virtualization\v2";
+        private const string HyperVAdminsSid = "S-1-5-32-578";
+
+        public static List<string> ListVmNames(out bool accessDenied, out bool hyperVUnavailable)
+        {
+            accessDenied = false;
+            hyperVUnavailable = false;
+            List<string> names = new List<string>();
+
+            try
+            {
+                ManagementScope scope = new ManagementScope(HyperVScopePath);
+                scope.Connect();
+                ObjectQuery query = new ObjectQuery("SELECT ElementName FROM Msvm_ComputerSystem WHERE Caption = 'Virtual Machine'");
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, query))
+                using (ManagementObjectCollection results = searcher.Get())
+                {
+                    foreach (ManagementBaseObject obj in results)
+                    {
+                        string name = obj["ElementName"] as string;
+                        if (!string.IsNullOrWhiteSpace(name))
+                        {
+                            names.Add(name);
+                        }
+                    }
+                }
+                names.Sort(StringComparer.CurrentCultureIgnoreCase);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                accessDenied = true;
+            }
+            catch (ManagementException ex)
+            {
+                if (ex.ErrorCode == ManagementStatus.AccessDenied)
+                {
+                    accessDenied = true;
+                }
+                else
+                {
+                    hyperVUnavailable = true;
+                }
+            }
+            catch
+            {
+                hyperVUnavailable = true;
+            }
+
+            return names;
+        }
+
+        public static HyperVStartResult EnsureVmRunning(
+            string vmName,
+            bool wantAutoIp,
+            Action<string> reportStatus,
+            Func<bool> isCancelled)
+        {
+            if (string.IsNullOrWhiteSpace(vmName))
+            {
+                throw new InvalidOperationException("Не указано имя виртуальной машины Hyper-V.");
+            }
+
+            try
+            {
+                return EnsureVmRunningDirectWmi(vmName.Trim(), reportStatus, isCancelled);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return RunElevatedHyperVHelper(vmName.Trim(), true, wantAutoIp, reportStatus, isCancelled);
+            }
+            catch (ManagementException ex)
+            {
+                if (ex.ErrorCode == ManagementStatus.AccessDenied)
+                {
+                    return RunElevatedHyperVHelper(vmName.Trim(), true, wantAutoIp, reportStatus, isCancelled);
+                }
+                throw new InvalidOperationException("Ошибка WMI Hyper-V: " + ex.Message, ex);
+            }
+        }
+
+        private static HyperVStartResult EnsureVmRunningDirectWmi(
+            string vmName,
+            Action<string> reportStatus,
+            Func<bool> isCancelled)
+        {
+            ManagementScope scope = new ManagementScope(HyperVScopePath);
+            scope.Connect();
+
+            using (ManagementObject vm = FindVmObject(scope, vmName))
+            {
+                if (vm == null)
+                {
+                    throw new InvalidOperationException("Виртуальная машина Hyper-V «" + vmName + "» не найдена на этом ПК.");
+                }
+
+                ushort state = Convert.ToUInt16(vm["EnabledState"]);
+                if (state == 2)
+                {
+                    return new HyperVStartResult { WasAlreadyRunning = true };
+                }
+
+                if (state == 10 || state == 32770)
+                {
+                    if (reportStatus != null) reportStatus("Hyper-V: ВМ «" + vmName + "» уже запускается...");
+                    WaitForVmRunningState(vm, 45, isCancelled);
+                    return new HyperVStartResult { StartedNow = true };
+                }
+
+                if (reportStatus != null) reportStatus("Hyper-V: запуск ВМ «" + vmName + "»...");
+                ManagementBaseObject inParams = vm.GetMethodParameters("RequestStateChange");
+                inParams["RequestedState"] = (ushort)2; // Enabled / Running
+                ManagementBaseObject outParams = vm.InvokeMethod("RequestStateChange", inParams, null);
+
+                uint ret = outParams != null ? Convert.ToUInt32(outParams["ReturnValue"]) : 1u;
+                if (ret == 0)
+                {
+                    WaitForVmRunningState(vm, 45, isCancelled);
+                    return new HyperVStartResult { StartedNow = true };
+                }
+                if (ret == 4096)
+                {
+                    WaitForVmRunningState(vm, 45, isCancelled);
+                    return new HyperVStartResult { StartedNow = true };
+                }
+
+                throw new InvalidOperationException(string.Format("Не удалось запустить ВМ «{0}» (код WMI: {1}).", vmName, ret));
+            }
+        }
+
+        private static void WaitForVmRunningState(ManagementObject vm, int timeoutSeconds, Func<bool> isCancelled)
+        {
+            Stopwatch sw = Stopwatch.StartNew();
+            while (sw.Elapsed.TotalSeconds < timeoutSeconds)
+            {
+                if (isCancelled != null && isCancelled())
+                {
+                    throw new OperationCanceledException("Запуск отменён пользователем.");
+                }
+
+                try
+                {
+                    vm.Get();
+                    ushort state = Convert.ToUInt16(vm["EnabledState"]);
+                    if (state == 2)
+                    {
+                        return;
+                    }
+                }
+                catch
+                {
+                }
+
+                Thread.Sleep(500);
+            }
+
+            throw new TimeoutException("ВМ Hyper-V не перешла в состояние «Работает» за отведённое время.");
+        }
+
+        public static string TryGetVmIpv4(string vmName, out bool accessDenied)
+        {
+            accessDenied = false;
+            if (string.IsNullOrWhiteSpace(vmName)) return "";
+
+            try
+            {
+                ManagementScope scope = new ManagementScope(HyperVScopePath);
+                scope.Connect();
+
+                using (ManagementObject vm = FindVmObject(scope, vmName.Trim()))
+                {
+                    if (vm == null) return "";
+
+                    List<string> candidates = new List<string>();
+                    using (ManagementObjectCollection settings = vm.GetRelated("Msvm_VirtualSystemSettingData"))
+                    {
+                        foreach (ManagementObject vssd in settings)
+                        {
+                            string vsType = vssd["VirtualSystemType"] as string;
+                            if (!string.IsNullOrEmpty(vsType) &&
+                                vsType.IndexOf("Realized", StringComparison.OrdinalIgnoreCase) < 0)
+                            {
+                                continue;
+                            }
+
+                            CollectIpsFromAdapterClass(vssd, "Msvm_SyntheticEthernetPortSettingData", candidates);
+                            CollectIpsFromAdapterClass(vssd, "Msvm_EmulatedEthernetPortSettingData", candidates);
+                        }
+                    }
+
+                    return PickBestIpv4(candidates);
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                accessDenied = true;
+                return "";
+            }
+            catch (ManagementException ex)
+            {
+                if (ex.ErrorCode == ManagementStatus.AccessDenied)
+                {
+                    accessDenied = true;
+                }
+                return "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        private static void CollectIpsFromAdapterClass(ManagementObject vssd, string adapterClass, List<string> target)
+        {
+            try
+            {
+                using (ManagementObjectCollection nics = vssd.GetRelated(adapterClass))
+                {
+                    foreach (ManagementObject nic in nics)
+                    {
+                        using (ManagementObjectCollection guestConfigs = nic.GetRelated("Msvm_GuestNetworkAdapterConfiguration"))
+                        {
+                            foreach (ManagementObject cfg in guestConfigs)
+                            {
+                                string[] ips = cfg["IPAddresses"] as string[];
+                                if (ips != null)
+                                {
+                                    target.AddRange(ips);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        public static HyperVStartResult RunElevatedIpLookup(
+            string vmName,
+            Action<string> reportStatus,
+            Func<bool> isCancelled)
+        {
+            return RunElevatedHyperVHelper(vmName, false, true, reportStatus, isCancelled);
+        }
+
+        private static HyperVStartResult RunElevatedHyperVHelper(
+            string vmName,
+            bool startIfNeeded,
+            bool wantAutoIp,
+            Action<string> reportStatus,
+            Func<bool> isCancelled)
+        {
+            if (isCancelled != null && isCancelled())
+            {
+                throw new OperationCanceledException("Отменено.");
+            }
+
+            if (reportStatus != null)
+            {
+                reportStatus(startIfNeeded
+                    ? "Hyper-V: запрос прав (UAC) для запуска «" + vmName + "»..."
+                    : "Hyper-V: запрос прав (UAC) для определения IP «" + vmName + "»...");
+            }
+
+            string id = Guid.NewGuid().ToString("N");
+            string scriptPath = Path.Combine(Path.GetTempPath(), "literdp_hv_" + id + ".ps1");
+            string outPath = Path.Combine(Path.GetTempPath(), "literdp_hv_" + id + ".out");
+
+            string safeVm = vmName.Replace("'", "''");
+            string safeOut = outPath.Replace("'", "''");
+
+            StringBuilder ps = new StringBuilder();
+            ps.AppendLine("$ErrorActionPreference = 'Stop'");
+            ps.AppendLine("$out = '" + safeOut + "'");
+            ps.AppendLine("try {");
+            ps.AppendLine("  $vm = Get-VM -Name '" + safeVm + "' -ErrorAction Stop");
+            ps.AppendLine("  $status = 'ALREADY'");
+            if (startIfNeeded)
+            {
+                ps.AppendLine("  if ($vm.State -eq 'Paused') { Resume-VM -VM $vm; $status = 'STARTED' }");
+                ps.AppendLine("  elseif ($vm.State -ne 'Running') { Start-VM -VM $vm; $status = 'STARTED' }");
+            }
+            ps.AppendLine("  $ip = ''");
+            if (wantAutoIp)
+            {
+                ps.AppendLine("  $deadline = (Get-Date).AddSeconds(35)");
+                ps.AppendLine("  while ((Get-Date) -lt $deadline) {");
+                ps.AppendLine("    $ips = @(Get-VMNetworkAdapter -VMName '" + safeVm + "' | ForEach-Object { $_.IPAddresses })");
+                ps.AppendLine("    foreach ($cand in $ips) {");
+                ps.AppendLine("      if ($cand -match '^\\d+\\.\\d+\\.\\d+\\.\\d+$' -and $cand -notlike '127.*' -and $cand -notlike '169.254.*' -and $cand -ne '0.0.0.0') {");
+                ps.AppendLine("        $ip = $cand; break");
+                ps.AppendLine("      }");
+                ps.AppendLine("    }");
+                ps.AppendLine("    if ($ip) { break }");
+                ps.AppendLine("    Start-Sleep -Milliseconds 900");
+                ps.AppendLine("  }");
+            }
+            ps.AppendLine("  Set-Content -Path $out -Encoding UTF8 -Value @(\"STATUS=$status\", \"IP=$ip\")");
+            ps.AppendLine("} catch {");
+            ps.AppendLine("  Set-Content -Path $out -Encoding UTF8 -Value @(\"ERROR=$($_.Exception.Message)\")");
+            ps.AppendLine("  exit 1");
+            ps.AppendLine("}");
+
+            File.WriteAllText(scriptPath, ps.ToString(), Encoding.UTF8);
+
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "powershell.exe",
+                    Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + scriptPath + "\"",
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+
+                Process proc;
+                try
+                {
+                    proc = Process.Start(psi);
+                }
+                catch (Win32Exception ex)
+                {
+                    if (ex.NativeErrorCode == 1223) // User cancelled UAC
+                    {
+                        throw new OperationCanceledException("Запрос прав (UAC) отменён пользователем.");
+                    }
+                    throw;
+                }
+
+                if (proc == null)
+                {
+                    throw new InvalidOperationException("Не удалось запустить процесс PowerShell для Hyper-V.");
+                }
+
+                while (!proc.HasExited)
+                {
+                    if (isCancelled != null && isCancelled())
+                    {
+                        try { proc.Kill(); } catch { }
+                        throw new OperationCanceledException("Запуск отменён пользователем.");
+                    }
+                    Thread.Sleep(250);
+                }
+
+                if (!File.Exists(outPath))
+                {
+                    throw new InvalidOperationException("Не удалось получить результат операции Hyper-V.");
+                }
+
+                HyperVStartResult result = new HyperVStartResult();
+                string[] lines = File.ReadAllLines(outPath, Encoding.UTF8);
+                foreach (string line in lines)
+                {
+                    if (line.StartsWith("ERROR=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new InvalidOperationException(line.Substring(6).Trim());
+                    }
+                    if (line.StartsWith("STATUS=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string val = line.Substring(7).Trim();
+                        result.WasAlreadyRunning = string.Equals(val, "ALREADY", StringComparison.OrdinalIgnoreCase);
+                        result.StartedNow = string.Equals(val, "STARTED", StringComparison.OrdinalIgnoreCase);
+                    }
+                    if (line.StartsWith("IP=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        result.DetectedIpv4 = line.Substring(3).Trim();
+                    }
+                }
+                return result;
+            }
+            finally
+            {
+                try { if (File.Exists(scriptPath)) File.Delete(scriptPath); } catch { }
+                try { if (File.Exists(outPath)) File.Delete(outPath); } catch { }
+            }
+        }
+
+        private static ManagementObject FindVmObject(ManagementScope scope, string vmName)
+        {
+            string escaped = vmName.Replace("\\", "\\\\").Replace("'", "\\'");
+            ObjectQuery query = new ObjectQuery(
+                "SELECT * FROM Msvm_ComputerSystem WHERE Caption = 'Virtual Machine' AND ElementName = '" + escaped + "'");
+            using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, query))
+            using (ManagementObjectCollection results = searcher.Get())
+            {
+                foreach (ManagementObject obj in results)
+                {
+                    return obj;
+                }
+            }
+            return null;
+        }
+
+        public static string PickBestIpv4(IEnumerable<string> candidates)
+        {
+            if (candidates == null) return "";
+            foreach (string raw in candidates)
+            {
+                if (string.IsNullOrWhiteSpace(raw)) continue;
+                IPAddress ip;
+                if (!IPAddress.TryParse(raw.Trim(), out ip)) continue;
+                if (ip.AddressFamily != AddressFamily.InterNetwork) continue;
+
+                byte[] b = ip.GetAddressBytes();
+                if (b[0] == 127) continue;                  // loopback
+                if (b[0] == 0) continue;                    // 0.0.0.0
+                if (b[0] == 169 && b[1] == 254) continue;   // APIPA link-local
+                return ip.ToString();
+            }
+            return "";
+        }
+
+        public static bool WaitForTcpPort(
+            string host,
+            int port,
+            int timeoutSeconds,
+            Action<int> onSecondElapsed,
+            Func<bool> isCancelled)
+        {
+            if (string.IsNullOrWhiteSpace(host) || port <= 0) return false;
+
+            Stopwatch sw = Stopwatch.StartNew();
+            int lastReportedSec = -1;
+
+            while (sw.Elapsed.TotalSeconds < timeoutSeconds)
+            {
+                if (isCancelled != null && isCancelled())
+                {
+                    return false;
+                }
+
+                int sec = (int)sw.Elapsed.TotalSeconds;
+                if (sec != lastReportedSec)
+                {
+                    lastReportedSec = sec;
+                    if (onSecondElapsed != null) onSecondElapsed(sec);
+                }
+
+                try
+                {
+                    using (TcpClient tcp = new TcpClient())
+                    {
+                        IAsyncResult ar = tcp.BeginConnect(host, port, null, null);
+                        if (ar.AsyncWaitHandle.WaitOne(800))
+                        {
+                            tcp.EndConnect(ar);
+                            return true;
+                        }
+                    }
+                }
+                catch
+                {
+                }
+
+                Thread.Sleep(400);
+            }
+
+            return false;
+        }
+
+        public static bool IsCurrentUserInHyperVAdmins()
+        {
+            try
+            {
+                WindowsIdentity identity = WindowsIdentity.GetCurrent();
+                if (identity == null) return false;
+                WindowsPrincipal principal = new WindowsPrincipal(identity);
+                return principal.IsInRole(new SecurityIdentifier(HyperVAdminsSid));
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static void AddCurrentUserToHyperVAdmins(IWin32Window owner)
+        {
+            if (IsCurrentUserInHyperVAdmins())
+            {
+                MessageBox.Show(
+                    owner,
+                    "Ваш текущий пользователь уже состоит в группе «Администраторы Hyper-V» — всё работает без запросов UAC!",
+                    "LiteRDP — Hyper-V",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+                return;
+            }
+
+            WindowsIdentity identity = WindowsIdentity.GetCurrent();
+            string currentUser = identity != null ? identity.Name : Environment.UserName;
+
+            string groupName = "Hyper-V Administrators";
+            try
+            {
+                string translated = new SecurityIdentifier(HyperVAdminsSid).Translate(typeof(NTAccount)).Value;
+                int slash = translated.IndexOf('\\');
+                groupName = slash >= 0 ? translated.Substring(slash + 1) : translated;
+            }
+            catch
+            {
+            }
+
+            DialogResult confirm = MessageBox.Show(
+                owner,
+                string.Format(
+                    "Добавить пользователя «{0}» в системную группу «{1}»?\n\n" +
+                    "После этого LiteRDP сможет запускать ВМ Hyper-V и определять их IP автоматически без окон UAC.",
+                    currentUser,
+                    groupName),
+                "LiteRDP — Права Hyper-V",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+
+            if (confirm != DialogResult.Yes) return;
+
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo
+                {
+                    FileName = "net.exe",
+                    Arguments = string.Format("localgroup \"{0}\" \"{1}\" /add", groupName, currentUser),
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                Process proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    proc.WaitForExit();
+                    if (proc.ExitCode == 0 || proc.ExitCode == 2)
+                    {
+                        MessageBox.Show(
+                            owner,
+                            "Готово! Пользователь добавлен в группу «" + groupName + "».\n\n" +
+                            "Чтобы новые права начали действовать без UAC, выйдите из системы Windows и войдите снова (или перезагрузите ПК).",
+                            "LiteRDP — Hyper-V",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show(
+                            owner,
+                            "Команда завершилась с кодом " + proc.ExitCode + ".",
+                            "LiteRDP — Hyper-V",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Warning);
+                    }
+                }
+            }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode != 1223)
+                {
+                    MessageBox.Show(owner, "Ошибка добавления в группу:\n" + ex.Message, "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+    }
+}

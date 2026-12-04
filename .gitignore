@@ -1,0 +1,22 @@
+# User credentials, profiles, and connection files (never commit!)
+connections.json
+*.lrdp
+*.rdp
+
+# Compiled binaries and build artifacts
+new/
+build/
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+*.ico
+
+# Temporary files, logs, and OS/IDE metadata
+*.tmp
+*.log
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
