@@ -163,6 +163,11 @@ public sealed class LiteRdpBuildHelper : ITypeLibImporterNotifySink
         throw "Не найден файл локализации: $locFile"
     }
 
+    $manifestFile = Join-Path $srcDir "app.manifest"
+    if (-not (Test-Path $manifestFile)) {
+        throw "Не найден манифест приложения: $manifestFile"
+    }
+
     $cscArgs = @(
         "/nologo",
         "/target:winexe",
@@ -171,6 +176,7 @@ public sealed class LiteRdpBuildHelper : ITypeLibImporterNotifySink
         "/langversion:5",
         "/out:$tempExe",
         "/win32icon:$iconPath",
+        "/win32manifest:$manifestFile",
         "/reference:System.dll",
         "/reference:System.Core.dll",
         "/reference:System.Drawing.dll",

@@ -14,6 +14,10 @@
 - `LiteRDP.exe` intentionally runs **without administrator privileges** so host global hotkeys (e.g., `Alt+S`, mouse macros) and Explorer Drag & Drop continue to work normally.
 - For Hyper-V VM auto-start and IP lookup, LiteRDP either uses standard membership in the built-in `Hyper-V Administrators` group (`S-1-5-32-578`) or prompts via Windows UAC when necessary.
 
+### Antivirus / VirusTotal False Positives
+- Because `LiteRDP.exe` is an unsigned open-source single-file `.NET` executable that loads its embedded `MSTSCLib.dll` COM interop wrapper (`mstscax.dll`), encrypts credentials with Windows DPAPI, and registers `.lrdp` in `HKCU`, 1–4 aggressive heuristic or ML engines on VirusTotal may occasionally report false positives.
+- All source code is open and compiles cleanly in seconds with zero external dependencies using Windows' built-in `csc.exe`: run `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1` if you prefer to build `LiteRDP.exe` locally from source.
+
 ### Reporting a Vulnerability
 If you discover a security issue, please report it via [GitHub Security Advisories](https://github.com/waricgo/LiteRDP/security/advisories) or open an issue on [waricgo/LiteRDP](https://github.com/waricgo/LiteRDP/issues) (without posting any real credentials).
 
@@ -32,6 +36,10 @@ If you discover a security issue, please report it via [GitHub Security Advisori
 ### Права доступа и Hyper-V
 - `LiteRDP.exe` намеренно запускается **без прав администратора**, чтобы на основном ПК продолжали работать глобальные горячие клавиши (например `Alt+S`, макросы мыши) и перетаскивание файлов.
 - Для автозапуска ВМ Hyper-V и получения их IP используется либо стандартная группа Windows *«Администраторы Hyper-V»* (`S-1-5-32-578`), либо разовый системный запрос UAC.
+
+### Ложные срабатывания антивирусов / VirusTotal
+- Поскольку `LiteRDP.exe` — неподписанный платным сертификатом открытый однофайловый `.NET`-бинарник со встроенной COM-обёрткой `MSTSCLib.dll` (`mstscax.dll`), шифрованием паролей через Windows DPAPI и регистрацией `.lrdp` в `HKCU`, 1–4 агрессивных эвристических или ML-движка на VirusTotal могут выдавать ложные срабатывания.
+- Весь исходный код открыт и собирается за несколько секунд встроенным компилятором Windows (`csc.exe`) без сторонних зависимостей: при желании вы всегда можете проверить код и собрать `LiteRDP.exe` самостоятельно командой `powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1`.
 
 ### Сообщить об уязвимости
 Если вы нашли проблему безопасности, пожалуйста, сообщите о ней через [GitHub Security Advisories](https://github.com/waricgo/LiteRDP/security/advisories) или [Issues](https://github.com/waricgo/LiteRDP/issues) (не прикладывайте реальные пароли и `connections.json`).
