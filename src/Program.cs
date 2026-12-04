@@ -446,6 +446,10 @@ namespace LiteRDP
                     {
                         throw new InvalidOperationException("Unexpected ClientSize: " + sf.ClientSize);
                     }
+                    if (sf.Text.IndexOf("1920x1080  —  127.0.0.1", StringComparison.Ordinal) < 0)
+                    {
+                        throw new InvalidOperationException("Expected active IP in SessionForm titlebar, got: " + sf.Text);
+                    }
                     if (sf.MaximizeBox)
                     {
                         throw new InvalidOperationException("MaximizeBox should be disabled when locked.");

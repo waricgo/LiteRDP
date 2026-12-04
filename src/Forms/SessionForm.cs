@@ -110,6 +110,7 @@ namespace LiteRDP.Forms
         private bool _wheelFilterRegistered;
         private Panel _borderlessBar;
         private string _tempTitleSuffix;
+        private string _activeHost;
         private System.Windows.Forms.Timer _titleFlashTimer;
 
         public VmProfile Profile
@@ -133,6 +134,7 @@ namespace LiteRDP.Forms
             _smartSizing = profile.SmartSizing;
             _isBorderless = profile.Borderless;
             _windowOpacityPercent = profile.WindowOpacity > 0 ? profile.WindowOpacity : 100;
+            _activeHost = (profile.Host ?? "").Trim();
 
             InitializeForm();
             Loc.LanguageChanged += OnLanguageChanged;
@@ -1095,6 +1097,8 @@ namespace LiteRDP.Forms
                 {
                     _profile.Host = hostToUse;
                 }
+                _activeHost = (hostToUse ?? "").Trim();
+                UpdateWindowTitle();
 
                 ShowOverlay(
                     Loc.Tf("sess.connecting", GetDisplayTitle()),
@@ -1269,13 +1273,26 @@ namespace LiteRDP.Forms
 
         private void UpdateWindowTitle()
         {
+            string title = GetDisplayTitle();
+            string host = !string.IsNullOrWhiteSpace(_activeHost) ? _activeHost.Trim() : (_profile.Host ?? "").Trim();
+            string hostDisplay = "";
+            if (!string.IsNullOrEmpty(host))
+            {
+                hostDisplay = (_profile.Port != 3389 && host.IndexOf(':') < 0)
+                    ? string.Format("{0}:{1}", host, _profile.Port)
+                    : host;
+            }
+            string hostPart = (!string.IsNullOrEmpty(hostDisplay) && !string.Equals(title, hostDisplay, StringComparison.OrdinalIgnoreCase))
+                ? ("  —  " + hostDisplay)
+                : "";
             string lockTag = _isSizeLocked ? " " + Loc.T("tag.lock") : "";
             string pinTag = TopMost ? " " + Loc.T("tag.top") : "";
             string flash = _tempTitleSuffix ?? "";
-            Text = string.Format("{0}  —  {1}x{2}{3}{4}{5}",
-                GetDisplayTitle(),
+            Text = string.Format("{0}  —  {1}x{2}{3}{4}{5}{6}",
+                title,
                 _profile.RemoteWidth,
                 _profile.RemoteHeight,
+                hostPart,
                 lockTag,
                 pinTag,
                 flash);
