@@ -5,6 +5,7 @@ connections.json
 
 # Compiled binaries and build artifacts
 new/
+backup/
 build/
 bin/
 obj/
