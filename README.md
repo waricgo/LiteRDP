@@ -49,8 +49,9 @@ Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down
   - **Hyper-V:** checks VM state via WMI `root\virtualization\v2`, starts Off/Saved/Paused VMs automatically, waits for RDP port readiness, and auto-detects IPv4. Includes a 1-click **«Права без UAC»** button to add your account to `Hyper-V Administrators` (`S-1-5-32-578`).
   - **Oracle VirtualBox:** background launch (`VBoxManage startvm --type headless`) and IPv4 lookup via Guest Additions (no admin rights required).
   - **VMware Workstation / Player:** background launch (`vmrun start ... nogui`) and IPv4 lookup via VMware Tools.
-- **Host Hotkeys & Keyboard Language Switching**
+- **Host Hotkeys, Background Scroll & Keyboard Language Switching**
   - Default `KeyboardHookMode = 2` lets host global hotkeys and gaming-mouse macros (such as `Alt+S` screenshot shortcuts) work on your host PC in windowed mode, while `AcceleratorPassthrough = 1` and `WM_INPUTLANGCHANGE` forwarding keep `Alt+Shift`, `Ctrl+Shift`, and `Win+Space` language switching working cleanly.
+  - **Inactive-window mouse wheel scrolling:** hover over an unfocused VM window and scroll (`WM_MOUSEWHEEL` / `WM_MOUSEHWHEEL` + `allowBackgroundInput`) without switching focus from your active host app.
 
 ---
 

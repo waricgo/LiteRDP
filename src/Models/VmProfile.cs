@@ -165,6 +165,9 @@ namespace LiteRDP.Models
         [DataMember(Order = 65)]
         public bool ConnectToAdminConsole { get; set; }
 
+        [DataMember(Order = 66)]
+        public bool AllowBackgroundScroll { get; set; }
+
         // --- Интеграция с Hyper-V ---
 
         [DataMember(Order = 70)]
@@ -237,6 +240,7 @@ namespace LiteRDP.Models
             EnableFontSmoothing = true;
             RedirectDirectX = true;
             ConnectToAdminConsole = false;
+            AllowBackgroundScroll = true;
 
             HyperVAutoStart = false;
             HyperVAutoDetectIp = false;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows.Forms;
 using LiteRDP.Models;
 using Microsoft.Win32;
@@ -84,6 +85,14 @@ namespace LiteRDP.Controls
     {
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int WM_INPUTLANGCHANGE = 0x0051;
+        private const int WM_MOUSEMOVE = 0x0200;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT
+        {
+            public int X;
+            public int Y;
+        }
 
         private delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
 
@@ -92,6 +101,15 @@ namespace LiteRDP.Controls
 
         [DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
 
         private static readonly string[] CandidateClsids = new string[]
         {
@@ -248,6 +266,7 @@ namespace LiteRDP.Controls
             adv2.RDPPort = port;
             adv2.EnableWindowsKey = (profile.KeyboardHookMode == 0) ? 0 : 1;
             adv2.AcceleratorPassthrough = 1;
+            adv2.allowBackgroundInput = profile.AllowBackgroundScroll ? 1 : 0;
             adv2.GrabFocusOnConnect = true;
 
             IMsRdpClientAdvancedSettings2 adv3 = client.AdvancedSettings3;
@@ -510,6 +529,66 @@ namespace LiteRDP.Controls
             if (client != null)
             {
                 client.FullScreen = fullScreen;
+            }
+        }
+
+        /// <summary>
+        /// Находит внутреннее окно ввода mstscax (IHWindowClass) для пересылки прокрутки в фоне.
+        /// </summary>
+        public IntPtr FindInputHandlerHwnd()
+        {
+            if (!IsHandleCreated) return IntPtr.Zero;
+            IntPtr found = IntPtr.Zero;
+            try
+            {
+                EnumChildWindows(Handle, delegate(IntPtr child, IntPtr lp)
+                {
+                    StringBuilder sb = new StringBuilder(64);
+                    if (GetClassName(child, sb, sb.Capacity) > 0 &&
+                        string.Equals(sb.ToString(), "IHWindowClass", StringComparison.OrdinalIgnoreCase))
+                    {
+                        found = child;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch
+            {
+            }
+            return found;
+        }
+
+        /// <summary>
+        /// Пересылает сообщение колеса мыши во внутреннее окно mstscax при прокрутке неактивного окна ВМ.
+        /// </summary>
+        public bool TryForwardInactiveWheel(IntPtr targetHwnd, int msg, IntPtr wParam, IntPtr lParam)
+        {
+            if (!IsHandleCreated || !IsSessionConnected) return false;
+            if (targetHwnd != Handle && !IsChild(Handle, targetHwnd)) return false;
+
+            IntPtr ihHwnd = FindInputHandlerHwnd();
+            if (ihHwnd == IntPtr.Zero || targetHwnd == ihHwnd) return false;
+
+            try
+            {
+                long raw = lParam.ToInt64();
+                POINT pt = new POINT
+                {
+                    X = (short)(raw & 0xFFFF),
+                    Y = (short)((raw >> 16) & 0xFFFF)
+                };
+                if (ScreenToClient(ihHwnd, ref pt))
+                {
+                    IntPtr clientLParam = (IntPtr)((pt.Y << 16) | (pt.X & 0xFFFF));
+                    PostMessage(ihHwnd, WM_MOUSEMOVE, IntPtr.Zero, clientLParam);
+                }
+                PostMessage(ihHwnd, msg, wParam, lParam);
+                return true;
+            }
+            catch
+            {
+                return false;
             }
         }
 

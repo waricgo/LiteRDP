@@ -19,6 +19,8 @@ namespace LiteRDP.Forms
         private const int WM_NCHITTEST = 0x0084;
         private const int WM_INPUTLANGCHANGE = 0x0051;
         private const int WM_SYSCOMMAND = 0x0112;
+        private const int WM_MOUSEWHEEL = 0x020A;
+        private const int WM_MOUSEHWHEEL = 0x020E;
         private const int WM_DEVICECHANGE = 0x0219;
 
         private const int HTLEFT = 10;
@@ -50,6 +52,7 @@ namespace LiteRDP.Forms
         private const int CMD_CAD = 0x1090;
         private const int CMD_RECONNECT = 0x10A0;
         private const int CMD_HOST_HOTKEYS = 0x10B0;
+        private const int CMD_BG_SCROLL = 0x10C0;
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
@@ -81,6 +84,8 @@ namespace LiteRDP.Forms
         private Point _lastNormalLocation;
         private volatile bool _connectCancelled;
         private int _connectGeneration;
+        private InactiveWheelFilter _wheelFilter;
+        private bool _wheelFilterRegistered;
 
         public VmProfile Profile
         {
@@ -309,6 +314,28 @@ namespace LiteRDP.Forms
         {
             base.OnHandleCreated(e);
             InitSystemMenu();
+            RegisterWheelFilter();
+        }
+
+        private void RegisterWheelFilter()
+        {
+            if (_wheelFilterRegistered) return;
+            _wheelFilter = new InactiveWheelFilter(this);
+            Application.AddMessageFilter(_wheelFilter);
+            _wheelFilterRegistered = true;
+        }
+
+        private void UnregisterWheelFilter()
+        {
+            if (!_wheelFilterRegistered || _wheelFilter == null) return;
+            try
+            {
+                Application.RemoveMessageFilter(_wheelFilter);
+            }
+            catch
+            {
+            }
+            _wheelFilterRegistered = false;
         }
 
         protected override void OnShown(EventArgs e)
@@ -354,10 +381,20 @@ namespace LiteRDP.Forms
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            UnregisterWheelFilter();
             CancelPendingConnect();
             SaveWindowBoundsToProfile();
             _rdpHost.SafeDisconnect();
             base.OnFormClosing(e);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                UnregisterWheelFilter();
+            }
+            base.Dispose(disposing);
         }
 
         protected override void WndProc(ref Message m)
@@ -399,6 +436,9 @@ namespace LiteRDP.Forms
                         return;
                     case CMD_HOST_HOTKEYS:
                         ToggleHostHotkeysInWindow();
+                        return;
+                    case CMD_BG_SCROLL:
+                        ToggleBackgroundScroll();
                         return;
                     case CMD_SIZE_320:
                         ApplyClientSizePreset(320, 180);
@@ -485,6 +525,14 @@ namespace LiteRDP.Forms
         public void ToggleHostHotkeysInWindow()
         {
             _profile.KeyboardHookMode = (_profile.KeyboardHookMode == 1) ? 2 : 1;
+            UpdateSystemMenuChecks();
+            PersistProfileChanges();
+            StartConnect();
+        }
+
+        public void ToggleBackgroundScroll()
+        {
+            _profile.AllowBackgroundScroll = !_profile.AllowBackgroundScroll;
             UpdateSystemMenuChecks();
             PersistProfileChanges();
             StartConnect();
@@ -811,6 +859,7 @@ namespace LiteRDP.Forms
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_TOPMOST, "Поверх всех окон");
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SMART_SIZING, "Умный автомасштаб (растягивать)");
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_HOST_HOTKEYS, "Хоткеи основного ПК в окне (Alt+S и др.)");
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_BG_SCROLL, "Скролл колесом без клика по окну");
             AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_320, "Размер окна: 320x180 (Мини)");
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_400, "Размер окна: 400x225 (Компакт)");
@@ -840,6 +889,38 @@ namespace LiteRDP.Forms
             CheckMenuItem(hMenu, CMD_TOPMOST, MF_BYCOMMAND | (TopMost ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(hMenu, CMD_SMART_SIZING, MF_BYCOMMAND | (_smartSizing ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(hMenu, CMD_HOST_HOTKEYS, MF_BYCOMMAND | (_profile.KeyboardHookMode != 1 ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(hMenu, CMD_BG_SCROLL, MF_BYCOMMAND | (_profile.AllowBackgroundScroll ? MF_CHECKED : MF_UNCHECKED));
+        }
+
+        private bool HandleInactiveWheel(ref Message m)
+        {
+            if (IsDisposed || !_profile.AllowBackgroundScroll || Form.ActiveForm == this)
+            {
+                return false;
+            }
+            IntPtr target = (m.HWnd == Handle || (_rdpContainer != null && m.HWnd == _rdpContainer.Handle))
+                ? _rdpHost.Handle
+                : m.HWnd;
+            return _rdpHost.TryForwardInactiveWheel(target, m.Msg, m.WParam, m.LParam);
+        }
+
+        private sealed class InactiveWheelFilter : IMessageFilter
+        {
+            private readonly SessionForm _owner;
+
+            public InactiveWheelFilter(SessionForm owner)
+            {
+                _owner = owner;
+            }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg != WM_MOUSEWHEEL && m.Msg != WM_MOUSEHWHEEL)
+                {
+                    return false;
+                }
+                return _owner.HandleInactiveWheel(ref m);
+            }
         }
 
         private void UpdateWindowTitle()

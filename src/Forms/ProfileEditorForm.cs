@@ -58,6 +58,7 @@ namespace LiteRDP.Forms
         private CheckBox _chkFontSmoothing;
         private CheckBox _chkWallpaper;
         private CheckBox _chkDirectX;
+        private CheckBox _chkBgScroll;
 
         // Вкладка 3: Устройства и Ресурсы
         private CheckBox _chkClipboard;
@@ -541,10 +542,13 @@ namespace LiteRDP.Forms
             _chkFontSmoothing = new CheckBox { Text = "Сглаживание шрифтов (ClearType)", Location = new Point(16, 62), AutoSize = true };
             _chkWallpaper = new CheckBox { Text = "Обои рабочего стола", Location = new Point(285, 62), AutoSize = true };
             _chkDirectX = new CheckBox { Text = "Аппаратное ускорение DirectX / GPU", Location = new Point(16, 90), AutoSize = true };
+            _chkBgScroll = new CheckBox { Text = "Скролл без клика по окну (в фоне)", Location = new Point(285, 90), AutoSize = true };
+            _toolTip.SetToolTip(_chkBgScroll, "Позволяет прокручивать колесом мыши внутри неактивного окна ВМ при наведении, не переключая фокус с основного ПК.");
 
             grpInput.Controls.Add(_chkFontSmoothing);
             grpInput.Controls.Add(_chkWallpaper);
             grpInput.Controls.Add(_chkDirectX);
+            grpInput.Controls.Add(_chkBgScroll);
             page.Controls.Add(grpInput);
         }
 
@@ -843,6 +847,7 @@ namespace LiteRDP.Forms
             _chkFontSmoothing.Checked = p.EnableFontSmoothing;
             _chkWallpaper.Checked = p.EnableWallpaper;
             _chkDirectX.Checked = p.RedirectDirectX;
+            _chkBgScroll.Checked = p.AllowBackgroundScroll;
 
             _chkClipboard.Checked = p.RedirectClipboard;
             _cmbAudioMode.SelectedIndex = Math.Max(0, Math.Min(2, p.AudioMode));
@@ -1258,6 +1263,7 @@ namespace LiteRDP.Forms
             p.EnableFontSmoothing = _chkFontSmoothing.Checked;
             p.EnableWallpaper = _chkWallpaper.Checked;
             p.RedirectDirectX = _chkDirectX.Checked;
+            p.AllowBackgroundScroll = _chkBgScroll.Checked;
 
             p.RedirectClipboard = _chkClipboard.Checked;
             p.AudioMode = Math.Max(0, _cmbAudioMode.SelectedIndex);

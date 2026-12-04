@@ -182,12 +182,17 @@ namespace LiteRDP
                     }
                     c8.DesktopWidth = 1920;
                     c8.DesktopHeight = 1080;
+                    c8.AdvancedSettings2.allowBackgroundInput = 1;
+                    if (c8.AdvancedSettings2.allowBackgroundInput != 1)
+                    {
+                        throw new InvalidOperationException("Failed to enable allowBackgroundInput on COM object.");
+                    }
                     c8.AdvancedSettings7.SmartSizing = true;
                     c8.AdvancedSettings6.RedirectClipboard = true;
                     c8.AdvancedSettings6.AudioRedirectionMode = 0;
                     c8.AdvancedSettings8.AudioCaptureRedirectionMode = true;
-                    log.AppendLine(string.Format("COM OK: IMsRdpClient9={0}, Desktop={1}x{2}, SmartSizing={3}",
-                        c9 != null, c8.DesktopWidth, c8.DesktopHeight, c8.AdvancedSettings7.SmartSizing));
+                    log.AppendLine(string.Format("COM OK: IMsRdpClient9={0}, Desktop={1}x{2}, SmartSizing={3}, BgInput={4}",
+                        c9 != null, c8.DesktopWidth, c8.DesktopHeight, c8.AdvancedSettings7.SmartSizing, c8.AdvancedSettings2.allowBackgroundInput));
                 }
 
                 // 2. Проверка сканера локальных дисков и устройств.
@@ -370,9 +375,9 @@ namespace LiteRDP
                     WindowHeight = 180,
                     LockWindowSize = true
                 };
-                if (winProf.KeyboardHookMode != 2)
+                if (winProf.KeyboardHookMode != 2 || !winProf.AllowBackgroundScroll)
                 {
-                    throw new InvalidOperationException("Default KeyboardHookMode must be 2 (host hotkeys work in windowed mode).");
+                    throw new InvalidOperationException("Default KeyboardHookMode must be 2 and AllowBackgroundScroll must be true.");
                 }
                 using (SessionForm sf = new SessionForm(winProf, null, false))
                 {
