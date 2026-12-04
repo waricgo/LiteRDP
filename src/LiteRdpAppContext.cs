@@ -55,6 +55,7 @@ namespace LiteRDP
         {
             _storage = storage;
             _config = _storage.Load();
+            Loc.SetLanguage(_config.Language);
             _useTray = useTray;
             if (_useTray)
             {
@@ -85,7 +86,7 @@ namespace LiteRDP
 
             if (match == null)
             {
-                MessageBox.Show("Профиль не найден: " + targetId, "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(Loc.Tf("err.profile_not_found", targetId), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 ctx.ShowMainForm();
                 return ctx;
             }
@@ -129,7 +130,7 @@ namespace LiteRDP
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "Не удалось открыть файл подключения:\n" + ex.Message,
+                    Loc.Tf("err.file_open", ex.Message),
                     "LiteRDP",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
@@ -166,7 +167,7 @@ namespace LiteRDP
             _trayMenu.Items.Clear();
 
             bool managerVisible = (_mainForm != null && !_mainForm.IsDisposed && _mainForm.Visible);
-            ToolStripMenuItem openMgr = new ToolStripMenuItem(managerVisible ? "Показать список виртуалок" : "Открыть список виртуалок");
+            ToolStripMenuItem openMgr = new ToolStripMenuItem(managerVisible ? Loc.T("tray.show_list") : Loc.T("tray.open_list"));
             openMgr.Font = new Font(_trayMenu.Font, FontStyle.Bold);
             openMgr.Click += delegate { ShowMainForm(); };
             _trayMenu.Items.Add(openMgr);
@@ -181,7 +182,7 @@ namespace LiteRDP
                     string title = string.IsNullOrWhiteSpace(captured.Profile.Name)
                         ? captured.Profile.Host
                         : captured.Profile.Name;
-                    ToolStripMenuItem vmItem = new ToolStripMenuItem("Окно ВМ: " + title);
+                    ToolStripMenuItem vmItem = new ToolStripMenuItem(Loc.Tf("tray.vm_window", title));
                     vmItem.Click += delegate
                     {
                         if (captured.WindowState == FormWindowState.Minimized)
@@ -193,13 +194,13 @@ namespace LiteRDP
                     _trayMenu.Items.Add(vmItem);
                 }
 
-                ToolStripMenuItem tileItem = new ToolStripMenuItem("Разложить окна плиткой");
+                ToolStripMenuItem tileItem = new ToolStripMenuItem(Loc.T("tray.tile"));
                 tileItem.Click += delegate { TileOpenWindows(Screen.PrimaryScreen); };
                 _trayMenu.Items.Add(tileItem);
             }
 
             _trayMenu.Items.Add(new ToolStripSeparator());
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("Выход (закрыть все окна)");
+            ToolStripMenuItem exitItem = new ToolStripMenuItem(Loc.T("tray.exit"));
             exitItem.Click += delegate { ExitAll(); };
             _trayMenu.Items.Add(exitItem);
         }
@@ -363,8 +364,8 @@ namespace LiteRDP
                     _trayHintShown = true;
                     _trayIcon.ShowBalloonTip(
                         2500,
-                        "LiteRDP свёрнут в трей",
-                        "Открытые виртуалки продолжают работать отдельно. Нажмите на иконку в трее, чтобы вернуть список.",
+                        Loc.T("tray.balloon_title"),
+                        Loc.T("tray.balloon_body"),
                         ToolTipIcon.Info);
                 }
             }

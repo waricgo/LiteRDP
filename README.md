@@ -2,7 +2,7 @@
 
 # LiteRDP
 
-**Ultra-lightweight, single-file portable Windows 10/11 (x64) native RDP client with Smart Sizing, mini/locked windows, `.lrdp` direct launch, flexible device redirection, and Hyper-V / VirtualBox / VMware auto-start.**
+**Ultra-lightweight, single-file portable Windows 10/11 (x64) native RDP client with Smart Sizing, mini/locked windows, `.lrdp` direct launch, flexible device redirection, Hyper-V / VirtualBox / VMware auto-start, and 20 UI languages.**
 
 🇬🇧 **English** | 🇷🇺 **[Русский (README.ru.md)](README.ru.md)**
 
@@ -20,7 +20,7 @@ Created by **[waricgo](https://github.com/waricgo)**
 
 Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down when juggling multiple VMs. **LiteRDP** strips away everything unnecessary while keeping the features power users actually rely on:
 
-- **Single portable `.exe` (~980 KB):** Zero installation, zero external runtimes, instant launch, and ~20–30 MB RAM footprint.
+- **Single portable `.exe` (~1.2 MB):** Zero installation, zero external runtimes, instant launch, and ~20–30 MB RAM footprint.
 - **Fixed VM Resolution + Smart Sizing:** Keep your VM locked at `1920×1080` (or any custom resolution) while stretching it cleanly across any window size or aspect ratio — even tiny `320×180` / `480×270` monitor tiles!
 - **Independent VM Windows & Window Size Lock:** Each VM opens in its own clean, toolbar-free window. Lock window borders against accidental resizing with one click, and hide the manager to the system tray without closing running VMs.
 
@@ -46,12 +46,14 @@ Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down
   - Per-drive-letter disk redirection (`None` / `All` / `Selected`) + **hot-plug USB flash drives** during an active session (`WM_DEVICECHANGE` → `NotifyRedirectDeviceChange`).
   - Printers, COM/LPT ports, smart cards, webcams (`CameraRedirConfigCollection`), and PnP/USB devices (`DeviceCollection`).
 - **Multi-Hypervisor Auto-Start & Auto-IP Detection**
-  - **Hyper-V:** checks VM state via WMI `root\virtualization\v2`, starts Off/Saved/Paused VMs automatically, waits for RDP port readiness, and auto-detects IPv4. Includes a 1-click **«Права без UAC»** button to add your account to `Hyper-V Administrators` (`S-1-5-32-578`).
+  - **Hyper-V:** checks VM state via WMI `root\virtualization\v2`, starts Off/Saved/Paused VMs automatically, waits for RDP port readiness, and auto-detects IPv4. Includes a 1-click **No-UAC Rights** button to add your account to `Hyper-V Administrators` (`S-1-5-32-578`).
   - **Oracle VirtualBox:** background launch (`VBoxManage startvm --type headless`) and IPv4 lookup via Guest Additions (no admin rights required).
   - **VMware Workstation / Player:** background launch (`vmrun start ... nogui`) and IPv4 lookup via VMware Tools.
 - **Host Hotkeys, Background Scroll & Keyboard Language Switching**
   - Default `KeyboardHookMode = 2` lets host global hotkeys and gaming-mouse macros (such as `Alt+S` screenshot shortcuts) work on your host PC in windowed mode, while `AcceleratorPassthrough = 1` and `WM_INPUTLANGCHANGE` forwarding keep `Alt+Shift`, `Ctrl+Shift`, and `Win+Space` language switching working cleanly.
   - **Inactive-window mouse wheel scrolling:** hover over an unfocused VM window and scroll (`WM_MOUSEWHEEL` / `WM_MOUSEHWHEEL` + `allowBackgroundInput`) without switching focus from your active host app.
+- **20 Built-In UI Languages (Live Switching)**
+  - Auto-detects your Windows UI language on first launch and lets you switch languages on the fly without restarting (updates manager, tray menu, open VM windows, Win32 titlebar menu, and dialogs immediately): `English`, `Русский`, `Українська`, `Deutsch`, `Français`, `Español`, `Português`, `Italiano`, `Polski`, `Nederlands`, `Türkçe`, `中文 (简体)`, `中文 (繁體)`, `日本語`, `한국어`, `Čeština`, `Svenska`, `Română`, `Tiếng Việt`, `Bahasa Indonesia`.
 
 ---
 
@@ -68,9 +70,9 @@ Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down
 
 1. Download **`LiteRDP.exe`** from **[GitHub Releases](https://github.com/waricgo/LiteRDP/releases/latest)**.
 2. Put `LiteRDP.exe` in any folder (no installer needed) and run it.
-3. Click **`+ Добавить`**, enter VM name, IP/host (or select your hypervisor + VM name for auto-start & auto-IP), username, and password.
-4. On the **«Экран и Окно»** tab, choose the fixed internal VM resolution (`1920×1080`), your preferred window size & aspect ratio, and optionally check **«Зафиксировать размер окна»**.
-5. On the **«Устройства и Ресурсы»** tab, enable clipboard, sound, microphone, drives, hot-plug flash drives, printers, cameras, or USB devices.
+3. Click **`+ Add`**, enter VM name, IP/host (or select your hypervisor + VM name for auto-start & auto-IP), username, and password.
+4. On the **Display & Window** tab, choose the fixed internal VM resolution (`1920×1080`), your preferred window size & aspect ratio, and optionally check **Lock window size**.
+5. On the **Devices & Resources** tab, enable clipboard, sound, microphone, drives, hot-plug flash drives, printers, cameras, or USB devices.
 6. Double-click the VM to connect, or save it as a `.lrdp` file for instant 1-click launch from your Desktop.
 
 ### CLI Flags

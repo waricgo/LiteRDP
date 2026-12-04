@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Serialization;
+using LiteRDP.Services;
 
 namespace LiteRDP.Models
 {
@@ -315,7 +316,7 @@ namespace LiteRDP.Models
         {
             VmProfile copy = (VmProfile)MemberwiseClone();
             copy.Id = Guid.NewGuid().ToString("N");
-            copy.Name = string.IsNullOrWhiteSpace(Name) ? "Копия VM" : Name + " (копия)";
+            copy.Name = string.IsNullOrWhiteSpace(Name) ? "VM" + Loc.T("profile.copy_suffix") : Name + Loc.T("profile.copy_suffix");
             copy.SelectedDrives = SelectedDrives != null ? new List<string>(SelectedDrives) : new List<string>();
             copy.SelectedDeviceIds = SelectedDeviceIds != null ? new List<string>(SelectedDeviceIds) : new List<string>();
             copy.SelectedCameraIds = SelectedCameraIds != null ? new List<string>(SelectedCameraIds) : new List<string>();
@@ -330,28 +331,28 @@ namespace LiteRDP.Models
         public string FormatResourcesSummary()
         {
             List<string> tags = new List<string>();
-            if (RedirectClipboard) tags.Add("Буфер");
-            if (AudioMode == 0) tags.Add("Звук");
-            if (RedirectMicrophone) tags.Add("Микрофон");
+            if (RedirectClipboard) tags.Add(Loc.T("res.clipboard"));
+            if (AudioMode == 0) tags.Add(Loc.T("res.audio"));
+            if (RedirectMicrophone) tags.Add(Loc.T("res.mic"));
             if (DriveMode == ResourceRedirectMode.All)
             {
-                tags.Add("Все диски");
+                tags.Add(Loc.T("res.all_drives"));
             }
             else if (DriveMode == ResourceRedirectMode.Selected && SelectedDrives != null && SelectedDrives.Count > 0)
             {
-                tags.Add("Диски:" + string.Join("", SelectedDrives.ToArray()).Replace("\\", ""));
+                tags.Add(Loc.T("res.drives") + string.Join("", SelectedDrives.ToArray()).Replace("\\", ""));
             }
-            if (RedirectDynamicDrives) tags.Add("Флешки+");
-            if (RedirectPrinters) tags.Add("Принтеры");
+            if (RedirectDynamicDrives) tags.Add(Loc.T("res.usb_drives"));
+            if (RedirectPrinters) tags.Add(Loc.T("res.printers"));
             if (RedirectPorts) tags.Add("COM");
-            if (RedirectSmartCards) tags.Add("Смарт-карты");
+            if (RedirectSmartCards) tags.Add(Loc.T("res.smartcards"));
             if (DeviceMode != ResourceRedirectMode.None || RedirectDynamicDevices) tags.Add("USB/PnP");
-            if (CameraMode != ResourceRedirectMode.None) tags.Add("Камера");
+            if (CameraMode != ResourceRedirectMode.None) tags.Add(Loc.T("res.camera"));
             if (Hypervisor != HypervisorType.None && (HyperVAutoStart || HyperVAutoDetectIp) && !string.IsNullOrWhiteSpace(HyperVVmName))
             {
                 tags.Add(GetHypervisorDisplayName());
             }
-            return tags.Count > 0 ? string.Join(", ", tags.ToArray()) : "Только экран";
+            return tags.Count > 0 ? string.Join(", ", tags.ToArray()) : Loc.T("res.screen_only");
         }
     }
 
@@ -373,6 +374,9 @@ namespace LiteRDP.Models
         [DataMember(Order = 4)]
         public List<VmProfile> Profiles { get; set; }
 
+        [DataMember(Order = 5)]
+        public string Language { get; set; }
+
         public AppConfig()
         {
             ApplyDefaults();
@@ -387,9 +391,10 @@ namespace LiteRDP.Models
         private void ApplyDefaults()
         {
             Version = 1;
-            MainWindowWidth = 980;
+            MainWindowWidth = 1100;
             MainWindowHeight = 580;
             Profiles = new List<VmProfile>();
+            Language = "";
         }
     }
 }

@@ -108,6 +108,35 @@ namespace LiteRDP.Forms
             _smartSizing = profile.SmartSizing;
 
             InitializeForm();
+            Loc.LanguageChanged += OnLanguageChanged;
+        }
+
+        private void OnLanguageChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(ApplyLocalization)); } catch { }
+            }
+            else
+            {
+                ApplyLocalization();
+            }
+        }
+
+        private void ApplyLocalization()
+        {
+            if (IsDisposed) return;
+            if (_btnReconnect != null) _btnReconnect.Text = Loc.T("sess.btn_reconnect");
+            if (_btnClose != null) _btnClose.Text = Loc.T("sess.btn_close");
+            if (_btnCancelConnect != null) _btnCancelConnect.Text = Loc.T("sess.btn_cancel");
+            UpdateWindowTitle();
+            if (IsHandleCreated)
+            {
+                GetSystemMenu(Handle, true);
+                _systemMenuInitialized = false;
+                InitSystemMenu();
+            }
         }
 
         private void InitializeForm()
@@ -189,7 +218,7 @@ namespace LiteRDP.Forms
 
             _btnReconnect = new Button
             {
-                Text = "Переподключить",
+                Text = Loc.T("sess.btn_reconnect"),
                 Width = 150,
                 Height = 32,
                 FlatStyle = FlatStyle.Flat,
@@ -204,7 +233,7 @@ namespace LiteRDP.Forms
 
             _btnClose = new Button
             {
-                Text = "Закрыть окно",
+                Text = Loc.T("sess.btn_close"),
                 Width = 130,
                 Height = 32,
                 FlatStyle = FlatStyle.Flat,
@@ -219,7 +248,7 @@ namespace LiteRDP.Forms
 
             _btnCancelConnect = new Button
             {
-                Text = "Отмена",
+                Text = Loc.T("sess.btn_cancel"),
                 Width = 130,
                 Height = 32,
                 FlatStyle = FlatStyle.Flat,
@@ -233,7 +262,7 @@ namespace LiteRDP.Forms
             _btnCancelConnect.Click += delegate
             {
                 CancelPendingConnect();
-                ShowOverlay("Подключение отменено", "Запуск или ожидание ВМ прерваны пользователем.", true, false);
+                ShowOverlay(Loc.T("sess.cancelled"), Loc.T("sess.cancelled_sub"), true, false);
             };
 
             buttonsHost.Controls.Add(_btnReconnect);
@@ -352,7 +381,7 @@ namespace LiteRDP.Forms
             }
             else
             {
-                ShowOverlay("Готово к запуску", "Окно настроено: ВМ " + _profile.RemoteWidth + "x" + _profile.RemoteHeight, false, false);
+                ShowOverlay(Loc.T("sess.ready"), Loc.Tf("sess.ready_sub", _profile.RemoteWidth, _profile.RemoteHeight), false, false);
             }
         }
 
@@ -381,6 +410,7 @@ namespace LiteRDP.Forms
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
+            Loc.LanguageChanged -= OnLanguageChanged;
             UnregisterWheelFilter();
             CancelPendingConnect();
             SaveWindowBoundsToProfile();
@@ -392,6 +422,7 @@ namespace LiteRDP.Forms
         {
             if (disposing)
             {
+                Loc.LanguageChanged -= OnLanguageChanged;
                 UnregisterWheelFilter();
             }
             base.Dispose(disposing);
@@ -590,8 +621,8 @@ namespace LiteRDP.Forms
             if (string.IsNullOrEmpty(hvLabel)) hvLabel = "Hyper-V";
 
             ShowOverlay(
-                string.Format("Подготовка ВМ {0} «{1}»...", hvLabel, vmName),
-                "Проверка состояния виртуальной машины...",
+                Loc.Tf("sess.hv_prep", hvLabel, vmName),
+                Loc.T("sess.hv_checking"),
                 false,
                 true);
 
@@ -634,7 +665,7 @@ namespace LiteRDP.Forms
 
                             UpdateOverlaySubtitleSafe(
                                 gen,
-                                string.Format("{0}: определение IP-адреса ВМ «{1}» ({2} сек)...", hvLabel, vmName, (int)sw.Elapsed.TotalSeconds));
+                                Loc.Tf("sess.hv_ip_wait", hvLabel, vmName, (int)sw.Elapsed.TotalSeconds));
 
                             bool accessDenied;
                             detected = HypervisorService.TryGetVmIpv4(hvType, vmName, out accessDenied);
@@ -664,7 +695,7 @@ namespace LiteRDP.Forms
                     }
                     else if (string.IsNullOrWhiteSpace(effectiveHost))
                     {
-                        throw new InvalidOperationException(string.Format("Не удалось получить IPv4-адрес ВМ «{0}» из {1} (проверьте гостевые дополнения или укажите запасной IP).", vmName, hvLabel));
+                        throw new InvalidOperationException(Loc.Tf("sess.hv_ip_fail", vmName, hvLabel));
                     }
                 }
 
@@ -682,17 +713,17 @@ namespace LiteRDP.Forms
                         {
                             UpdateOverlaySubtitleSafe(
                                 gen,
-                                string.Format("ВМ запущена — ожидание службы RDP ({0}:{1}, {2} сек)...", cleanHost, targetPort, sec));
+                                Loc.Tf("sess.hv_rdp_wait", cleanHost, targetPort, sec));
                         },
                         delegate { return IsCancelledForGeneration(gen); });
 
                     if (IsCancelledForGeneration(gen)) return;
                     if (!portReady)
                     {
-                        throw new TimeoutException(string.Format("Порт RDP {0}:{1} не ответил за 90 секунд после запуска ВМ.", cleanHost, targetPort));
+                        throw new TimeoutException(Loc.Tf("sess.hv_rdp_timeout", cleanHost, targetPort));
                     }
 
-                    UpdateOverlaySubtitleSafe(gen, "Порт RDP открыт — вход в сеанс...");
+                    UpdateOverlaySubtitleSafe(gen, Loc.T("sess.hv_rdp_ready"));
                     for (int i = 0; i < 6; i++)
                     {
                         if (IsCancelledForGeneration(gen)) return;
@@ -726,7 +757,7 @@ namespace LiteRDP.Forms
                     {
                         if (!IsCancelledForGeneration(gen))
                         {
-                            ShowOverlay("Ошибка " + hvLabel + " / подключения", ex.Message, true, false);
+                            ShowOverlay(Loc.Tf("sess.hv_error", hvLabel), ex.Message, true, false);
                         }
                     }));
                 }
@@ -765,13 +796,13 @@ namespace LiteRDP.Forms
                 }
 
                 ShowOverlay(
-                    "Подключение к " + GetDisplayTitle() + "...",
-                    string.Format("{0}:{1}  |  Разрешение ВМ: {2}x{3}  |  Умный автомасштаб: {4}",
+                    Loc.Tf("sess.connecting", GetDisplayTitle()),
+                    Loc.Tf("sess.connecting_sub",
                         hostToUse,
                         _profile.Port,
                         _profile.RemoteWidth,
                         _profile.RemoteHeight,
-                        _smartSizing ? "ВКЛ" : "ВЫКЛ"),
+                        _smartSizing ? Loc.T("sess.on") : Loc.T("sess.off")),
                     false,
                     false);
 
@@ -781,7 +812,7 @@ namespace LiteRDP.Forms
             }
             catch (Exception ex)
             {
-                ShowOverlay("Ошибка запуска подключения", ex.Message, true, false);
+                ShowOverlay(Loc.T("sess.connect_err"), ex.Message, true, false);
             }
         }
 
@@ -811,8 +842,8 @@ namespace LiteRDP.Forms
         private void OnRdpAutoReconnecting(object sender, RdpAutoReconnectEventArgs e)
         {
             ShowOverlay(
-                "Переподключение...",
-                string.Format("Попытка {0} из {1} к {2}", e.Attempt, e.MaxAttempts, GetDisplayTitle()),
+                Loc.T("sess.reconnecting"),
+                Loc.Tf("sess.reconnecting_sub", e.Attempt, e.MaxAttempts, GetDisplayTitle()),
                 false,
                 false);
         }
@@ -821,14 +852,14 @@ namespace LiteRDP.Forms
         {
             // Коды 1 (local disconnect) и 2/3 (remote logoff/disconnect by user) — без пугающей ошибки.
             string msg = string.IsNullOrWhiteSpace(e.Description)
-                ? string.Format("Соединение закрыто (код {0}).", e.Reason)
-                : string.Format("{0} (код {1})", e.Description, e.Reason);
-            ShowOverlay("Сеанс завершён", msg, true, false);
+                ? Loc.Tf("sess.closed_code", e.Reason)
+                : string.Format("{0} ({1})", e.Description, e.Reason);
+            ShowOverlay(Loc.T("sess.ended"), msg, true, false);
         }
 
         private void OnRdpFatalError(object sender, RdpFatalErrorEventArgs e)
         {
-            ShowOverlay("Критическая ошибка RDP", "Код ошибки: " + e.ErrorCode, true, false);
+            ShowOverlay(Loc.T("sess.fatal"), Loc.Tf("sess.error_code", e.ErrorCode), true, false);
         }
 
         private void OnRdpLeaveFullScreen(object sender, EventArgs e)
@@ -855,25 +886,25 @@ namespace LiteRDP.Forms
             if (hMenu == IntPtr.Zero) return;
 
             AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_LOCK_SIZE, "Зафиксировать размер окна");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_TOPMOST, "Поверх всех окон");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SMART_SIZING, "Умный автомасштаб (растягивать)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_HOST_HOTKEYS, "Хоткеи основного ПК в окне (Alt+S и др.)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_BG_SCROLL, "Скролл колесом без клика по окну");
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_LOCK_SIZE, Loc.T("sys.lock_size"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_TOPMOST, Loc.T("sys.topmost"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SMART_SIZING, Loc.T("sys.smart_sizing"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_HOST_HOTKEYS, Loc.T("sys.host_hotkeys"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_BG_SCROLL, Loc.T("sys.bg_scroll"));
             AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_320, "Размер окна: 320x180 (Мини)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_400, "Размер окна: 400x225 (Компакт)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_480, "Размер окна: 480x270 (25%)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_640, "Размер окна: 640x360 (33%)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_800, "Размер окна: 800x450");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_960, "Размер окна: 960x540 (50%)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_1280, "Размер окна: 1280x720 (67%)");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_1600, "Размер окна: 1600x900");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_1920, "Размер окна: 1920x1080 (100%)");
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_320, Loc.T("sys.size_320"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_400, Loc.T("sys.size_400"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_480, Loc.T("sys.size_480"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_640, Loc.T("sys.size_640"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_800, Loc.T("sys.size_800"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_960, Loc.T("sys.size_960"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_1280, Loc.T("sys.size_1280"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_1600, Loc.T("sys.size_1600"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_1920, Loc.T("sys.size_1920"));
             AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_FULLSCREEN, "Полный экран");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_CAD, "Отправить Ctrl+Alt+Del");
-            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_RECONNECT, "Переподключить сессию");
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_FULLSCREEN, Loc.T("sys.fullscreen"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_CAD, Loc.T("sys.cad"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_RECONNECT, Loc.T("sys.reconnect"));
 
             _systemMenuInitialized = true;
             UpdateSystemMenuChecks();
@@ -925,8 +956,8 @@ namespace LiteRDP.Forms
 
         private void UpdateWindowTitle()
         {
-            string lockTag = _isSizeLocked ? " [Фикс]" : "";
-            string pinTag = TopMost ? " [Поверх]" : "";
+            string lockTag = _isSizeLocked ? " " + Loc.T("tag.lock") : "";
+            string pinTag = TopMost ? " " + Loc.T("tag.top") : "";
             Text = string.Format("{0}  —  {1}x{2}{3}{4}",
                 GetDisplayTitle(),
                 _profile.RemoteWidth,

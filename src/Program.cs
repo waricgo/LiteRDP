@@ -210,6 +210,7 @@ namespace LiteRDP
                 {
                     StorageService testStorage = new StorageService(tmpJson);
                     AppConfig cfg = new AppConfig();
+                    cfg.Language = "ja";
                     VmProfile prof = new VmProfile
                     {
                         Name = "Test-VM",
@@ -237,6 +238,7 @@ namespace LiteRDP
 
                     AppConfig reloaded = testStorage.Load();
                     if (reloaded.Profiles.Count != 1) throw new InvalidOperationException("Profile reload count mismatch.");
+                    if (reloaded.Language != "ja") throw new InvalidOperationException("AppConfig.Language round-trip mismatch: " + reloaded.Language);
                     VmProfile rProf = reloaded.Profiles[0];
                     string decrypted = StorageService.DecryptPassword(rProf.EncryptedPassword);
                     if (decrypted != "P@ssw0rd_Тест!") throw new InvalidOperationException("DPAPI round-trip mismatch.");
@@ -415,6 +417,53 @@ namespace LiteRDP
                         sf.ClientSize.Width, sf.ClientSize.Height, hitLocked, hitUnlocked));
                     sf.Close();
                 }
+
+                // 6. Проверка локализации (20 языков, полнота ключей, живое переключение).
+                IList<LanguageItem> supportedLangs = Loc.GetSupportedLanguages();
+                if (supportedLangs.Count != 20)
+                {
+                    throw new InvalidOperationException("Expected 20 supported languages, got " + supportedLangs.Count);
+                }
+                List<string> missingKeys = Loc.AuditCompleteness();
+                if (missingKeys.Count > 0)
+                {
+                    int previewCount = Math.Min(10, missingKeys.Count);
+                    throw new InvalidOperationException("Missing localization keys (" + missingKeys.Count + "): " + string.Join(", ", missingKeys.GetRange(0, previewCount).ToArray()));
+                }
+                string[] sampleLangs = new string[] { "en", "ru", "de", "ja", "zh-CN", "es" };
+                HashSet<string> distinctTitles = new HashSet<string>(StringComparer.Ordinal);
+                int langChangeEvents = 0;
+                EventHandler onLangChanged = delegate { langChangeEvents++; };
+                Loc.LanguageChanged += onLangChanged;
+                try
+                {
+                    foreach (string code in sampleLangs)
+                    {
+                        Loc.SetLanguage(code);
+                        string title = Loc.T("app.title");
+                        string connBtn = Loc.T("btn.connect");
+                        if (string.IsNullOrWhiteSpace(title) || title == "app.title"
+                            || string.IsNullOrWhiteSpace(connBtn) || connBtn == "btn.connect")
+                        {
+                            throw new InvalidOperationException("Invalid translation for language: " + code);
+                        }
+                        distinctTitles.Add(title);
+                    }
+                }
+                finally
+                {
+                    Loc.LanguageChanged -= onLangChanged;
+                }
+                if (distinctTitles.Count < sampleLangs.Length)
+                {
+                    throw new InvalidOperationException("Expected distinct app.title across sample languages, got " + distinctTitles.Count);
+                }
+                if (langChangeEvents < sampleLangs.Length - 1)
+                {
+                    throw new InvalidOperationException("Loc.LanguageChanged did not fire as expected: " + langChangeEvents);
+                }
+                log.AppendLine(string.Format("Localization OK: Languages={0}, MissingKeys=0, SampleDistinctTitles={1}",
+                    supportedLangs.Count, distinctTitles.Count));
 
                 log.AppendLine("SELFTEST PASS");
             }

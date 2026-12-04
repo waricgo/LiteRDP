@@ -158,6 +158,11 @@ public sealed class LiteRdpBuildHelper : ITypeLibImporterNotifySink
         throw "Не найдены исходные файлы *.cs в $srcDir"
     }
 
+    $locFile = Join-Path $srcDir "Localization\strings.txt"
+    if (-not (Test-Path $locFile)) {
+        throw "Не найден файл локализации: $locFile"
+    }
+
     $cscArgs = @(
         "/nologo",
         "/target:winexe",
@@ -176,7 +181,8 @@ public sealed class LiteRdpBuildHelper : ITypeLibImporterNotifySink
         "/reference:System.Xml.dll",
         "/reference:$interopDll",
         "/resource:$interopDll,MSTSCLib.dll",
-        "/resource:$iconPath,app.ico"
+        "/resource:$iconPath,app.ico",
+        "/resource:$locFile,strings.txt"
     ) + $csFiles
 
     & $cscPath @cscArgs

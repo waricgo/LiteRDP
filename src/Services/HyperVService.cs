@@ -509,7 +509,7 @@ namespace LiteRDP.Services
             {
                 MessageBox.Show(
                     owner,
-                    "Ваш текущий пользователь уже состоит в группе «Администраторы Hyper-V» — всё работает без запросов UAC!",
+                    Loc.T("hv.admins_already"),
                     "LiteRDP — Hyper-V",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
@@ -532,12 +532,8 @@ namespace LiteRDP.Services
 
             DialogResult confirm = MessageBox.Show(
                 owner,
-                string.Format(
-                    "Добавить пользователя «{0}» в системную группу «{1}»?\n\n" +
-                    "После этого LiteRDP сможет запускать ВМ Hyper-V и определять их IP автоматически без окон UAC.",
-                    currentUser,
-                    groupName),
-                "LiteRDP — Права Hyper-V",
+                Loc.Tf("hv.admins_confirm", currentUser, groupName),
+                "LiteRDP — Hyper-V",
                 MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question);
 
@@ -561,8 +557,7 @@ namespace LiteRDP.Services
                     {
                         MessageBox.Show(
                             owner,
-                            "Готово! Пользователь добавлен в группу «" + groupName + "».\n\n" +
-                            "Чтобы новые права начали действовать без UAC, выйдите из системы Windows и войдите снова (или перезагрузите ПК).",
+                            Loc.Tf("hv.admins_done", groupName),
                             "LiteRDP — Hyper-V",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Information);
@@ -571,7 +566,7 @@ namespace LiteRDP.Services
                     {
                         MessageBox.Show(
                             owner,
-                            "Команда завершилась с кодом " + proc.ExitCode + ".",
+                            Loc.Tf("hv.admins_err", proc.ExitCode),
                             "LiteRDP — Hyper-V",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Warning);
@@ -582,7 +577,7 @@ namespace LiteRDP.Services
             {
                 if (ex.NativeErrorCode != 1223)
                 {
-                    MessageBox.Show(owner, "Ошибка добавления в группу:\n" + ex.Message, "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(owner, Loc.Tf("dlg.save_err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }

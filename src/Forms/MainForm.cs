@@ -21,6 +21,10 @@ namespace LiteRDP.Forms
         private readonly AppConfig _config;
 
         private TextBox _txtSearch;
+        private Label _lblSearchCaption;
+        private ComboBox _cmbLanguage;
+        private Label _lblLangCaption;
+        private bool _suppressLangChange;
         private ListView _listView;
         private Button _btnConnect;
         private Button _btnAdd;
@@ -30,14 +34,21 @@ namespace LiteRDP.Forms
         private Button _btnSaveLrdp;
         private Button _btnImport;
         private Button _btnTileWindows;
+        private Label _lblConnectCap;
+        private Label _lblAddCap;
+        private Label _lblEditCap;
+        private Label _lblDuplicateCap;
+        private Label _lblDeleteCap;
+        private Label _lblSaveLrdpCap;
+        private Label _lblImportCap;
+        private Label _lblTileCap;
         private Label _lblActionHint;
         private ToolTip _toolTip;
+        private readonly Dictionary<Control, string> _hintKeys = new Dictionary<Control, string>();
         private StatusStrip _statusStrip;
         private ToolStripStatusLabel _lblStatus;
         private ToolStripStatusLabel _lblRam;
         private Timer _ramTimer;
-
-        private const string DefaultHintText = "Наведите курсор на любую кнопку для подробной подсказки  •  Двойной клик по ВМ — подключиться";
 
         public MainForm(LiteRdpAppContext context)
         {
@@ -46,19 +57,18 @@ namespace LiteRDP.Forms
             _storage = context.Storage;
             _config = context.Config;
             InitializeUi();
-            RefreshProfilesView();
-            UpdateStatusBar();
+            ApplyLocalization();
         }
 
         private void InitializeUi()
         {
-            Text = "LiteRDP — Лёгкий менеджер виртуалок";
+            Text = Loc.T("app.title");
             Icon = Program.GetAppIcon();
             Font = new Font("Segoe UI", 9.5f);
             AutoScaleMode = AutoScaleMode.Font;
-            MinimumSize = new Size(960, 460);
+            MinimumSize = new Size(1060, 460);
             ClientSize = new Size(
-                Math.Max(1020, _config.MainWindowWidth),
+                Math.Max(1100, _config.MainWindowWidth),
                 Math.Max(480, _config.MainWindowHeight));
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Color.FromArgb(245, 247, 250);
@@ -91,22 +101,14 @@ namespace LiteRDP.Forms
                 FlowDirection = FlowDirection.LeftToRight
             };
 
-            _btnConnect = AddToolbarAction(buttonsFlow, "▶ Подключить", "Открыть ВМ", Color.FromArgb(25, 118, 210), Color.White, 110,
-                "Открывает выбранные виртуалки в отдельных окнах (или активирует уже открытое окно).");
-            _btnAdd = AddToolbarAction(buttonsFlow, "+ Добавить", "Новая ВМ", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 92,
-                "Создаёт новую виртуалку: логин/пароль, фиксированное разрешение ВМ, размер/пропорции окна и проброс устройств.");
-            _btnEdit = AddToolbarAction(buttonsFlow, "Изменить", "Настройки", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 84,
-                "Открывает параметры выбранной виртуалки (экран, размер окна, диски, флешки, звук, микрофон, хоткеи).");
-            _btnDuplicate = AddToolbarAction(buttonsFlow, "Копия", "Клон ВМ", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 72,
-                "Создаёт копию выбранной виртуалки со всеми настройками экрана, окна и устройств.");
-            _btnDelete = AddToolbarAction(buttonsFlow, "Удалить", "Убрать ВМ", Color.FromArgb(236, 240, 245), Color.FromArgb(180, 40, 40), 76,
-                "Удаляет выбранную виртуалку (или несколько выделенных) из вашего списка.");
-            _btnSaveLrdp = AddToolbarAction(buttonsFlow, "Сохранить .lrdp", "Файл-ярлык", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 116,
-                "Сохраняет ВМ в отдельный файл .lrdp: двойной клик сразу запустит виртуалку без главного окна.");
-            _btnImport = AddToolbarAction(buttonsFlow, "Импорт", ".lrdp / .rdp", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 78,
-                "Добавляет готовые файлы .lrdp или стандартные .rdp в список (файлы также можно перетащить в окно).");
-            _btnTileWindows = AddToolbarAction(buttonsFlow, "Окна плиткой", "Сетка окон", Color.FromArgb(230, 242, 255), Color.FromArgb(13, 71, 161), 108,
-                "Аккуратно расставляет все открытые сейчас окна виртуалок ровной сеткой по экрану монитора.");
+            _btnConnect = AddToolbarAction(buttonsFlow, "btn.connect", "btn.connect.cap", Color.FromArgb(25, 118, 210), Color.White, 110, "btn.connect.hint", out _lblConnectCap);
+            _btnAdd = AddToolbarAction(buttonsFlow, "btn.add", "btn.add.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 92, "btn.add.hint", out _lblAddCap);
+            _btnEdit = AddToolbarAction(buttonsFlow, "btn.edit", "btn.edit.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 84, "btn.edit.hint", out _lblEditCap);
+            _btnDuplicate = AddToolbarAction(buttonsFlow, "btn.copy", "btn.copy.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 72, "btn.copy.hint", out _lblDuplicateCap);
+            _btnDelete = AddToolbarAction(buttonsFlow, "btn.delete", "btn.delete.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(180, 40, 40), 76, "btn.delete.hint", out _lblDeleteCap);
+            _btnSaveLrdp = AddToolbarAction(buttonsFlow, "btn.lrdp", "btn.lrdp.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 116, "btn.lrdp.hint", out _lblSaveLrdpCap);
+            _btnImport = AddToolbarAction(buttonsFlow, "btn.import", "btn.import.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 78, "btn.import.hint", out _lblImportCap);
+            _btnTileWindows = AddToolbarAction(buttonsFlow, "btn.tile", "btn.tile.cap", Color.FromArgb(230, 242, 255), Color.FromArgb(13, 71, 161), 108, "btn.tile.hint", out _lblTileCap);
 
             _btnConnect.Click += delegate { ConnectSelected(); };
             _btnAdd.Click += delegate { AddProfile(); };
@@ -120,7 +122,7 @@ namespace LiteRDP.Forms
             Panel searchHost = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 185,
+                Width = 172,
                 Padding = new Padding(8, 3, 0, 2)
             };
             _txtSearch = new TextBox
@@ -128,22 +130,63 @@ namespace LiteRDP.Forms
                 Dock = DockStyle.Top
             };
             _txtSearch.TextChanged += delegate { RefreshProfilesView(); };
-            SetPlaceholder(_txtSearch, "Поиск по имени или IP...");
-            BindHintEvents(_txtSearch, "Поиск — мгновенно фильтрует список виртуалок по названию, группе, IP-адресу или логину.");
-            Label lblSearchCaption = new Label
+            _txtSearch.HandleCreated += delegate { UpdateSearchPlaceholder(); };
+            BindHintEvents(_txtSearch, "main.search.hint");
+            _lblSearchCaption = new Label
             {
                 Dock = DockStyle.Top,
                 Height = 18,
-                Text = "Быстрый фильтр",
+                Text = Loc.T("main.search.cap"),
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 7.8f),
                 ForeColor = Color.FromArgb(100, 112, 128)
             };
-            searchHost.Controls.Add(lblSearchCaption);
+            searchHost.Controls.Add(_lblSearchCaption);
             searchHost.Controls.Add(_txtSearch);
+
+            Panel langHost = new Panel
+            {
+                Dock = DockStyle.Right,
+                Width = 128,
+                Padding = new Padding(8, 3, 0, 2)
+            };
+            _cmbLanguage = new ComboBox
+            {
+                Dock = DockStyle.Top,
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _suppressLangChange = true;
+            IList<LanguageItem> langs = Loc.GetSupportedLanguages();
+            int selLangIdx = 0;
+            for (int i = 0; i < langs.Count; i++)
+            {
+                _cmbLanguage.Items.Add(langs[i]);
+                if (string.Equals(langs[i].Code, Loc.CurrentCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    selLangIdx = i;
+                }
+            }
+            if (_cmbLanguage.Items.Count > 0) _cmbLanguage.SelectedIndex = selLangIdx;
+            _suppressLangChange = false;
+            _cmbLanguage.SelectedIndexChanged += OnLanguageSelected;
+            BindHintEvents(_cmbLanguage, "main.lang.hint");
+
+            _lblLangCaption = new Label
+            {
+                Dock = DockStyle.Top,
+                Height = 18,
+                Text = Loc.T("main.lang.cap"),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 7.8f),
+                ForeColor = Color.FromArgb(100, 112, 128)
+            };
+            BindHintEvents(_lblLangCaption, "main.lang.hint");
+            langHost.Controls.Add(_lblLangCaption);
+            langHost.Controls.Add(_cmbLanguage);
 
             topBar.Controls.Add(buttonsFlow);
             topBar.Controls.Add(searchHost);
+            topBar.Controls.Add(langHost);
 
             Panel hintBar = new Panel
             {
@@ -154,7 +197,7 @@ namespace LiteRDP.Forms
             _lblActionHint = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = DefaultHintText,
+                Text = Loc.T("main.default_hint"),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(12, 0, 12, 0),
                 Font = new Font("Segoe UI", 8.5f),
@@ -175,14 +218,14 @@ namespace LiteRDP.Forms
             };
             EnableDoubleBuffering(_listView);
 
-            _listView.Columns.Add("Имя", 160);
-            _listView.Columns.Add("Группа", 95);
-            _listView.Columns.Add("Адрес", 145);
-            _listView.Columns.Add("Логин", 115);
-            _listView.Columns.Add("Экран ВМ", 95);
-            _listView.Columns.Add("Окно", 105);
-            _listView.Columns.Add("Ресурсы", 175);
-            _listView.Columns.Add("Статус", 85);
+            _listView.Columns.Add(Loc.T("col.name"), 160);
+            _listView.Columns.Add(Loc.T("col.group"), 95);
+            _listView.Columns.Add(Loc.T("col.address"), 145);
+            _listView.Columns.Add(Loc.T("col.login"), 115);
+            _listView.Columns.Add(Loc.T("col.vm_screen"), 95);
+            _listView.Columns.Add(Loc.T("col.window"), 105);
+            _listView.Columns.Add(Loc.T("col.resources"), 175);
+            _listView.Columns.Add(Loc.T("col.status"), 85);
 
             _listView.DoubleClick += delegate { ConnectSelected(); };
             _listView.SelectedIndexChanged += delegate { UpdateButtonsState(); };
@@ -211,23 +254,102 @@ namespace LiteRDP.Forms
             UpdateButtonsState();
         }
 
+        private void OnLanguageSelected(object sender, EventArgs e)
+        {
+            if (_suppressLangChange) return;
+            LanguageItem sel = _cmbLanguage.SelectedItem as LanguageItem;
+            if (sel == null) return;
+
+            Loc.SetLanguage(sel.Code);
+            _config.Language = sel.Code;
+            try
+            {
+                _storage.Save(_config);
+            }
+            catch
+            {
+            }
+            ApplyLocalization();
+        }
+
+        public void ApplyLocalization()
+        {
+            if (IsDisposed) return;
+
+            Text = Loc.T("app.title");
+
+            _btnConnect.Text = Loc.T("btn.connect");
+            _lblConnectCap.Text = Loc.T("btn.connect.cap");
+            _btnAdd.Text = Loc.T("btn.add");
+            _lblAddCap.Text = Loc.T("btn.add.cap");
+            _btnEdit.Text = Loc.T("btn.edit");
+            _lblEditCap.Text = Loc.T("btn.edit.cap");
+            _btnDuplicate.Text = Loc.T("btn.copy");
+            _lblDuplicateCap.Text = Loc.T("btn.copy.cap");
+            _btnDelete.Text = Loc.T("btn.delete");
+            _lblDeleteCap.Text = Loc.T("btn.delete.cap");
+            _btnSaveLrdp.Text = Loc.T("btn.lrdp");
+            _lblSaveLrdpCap.Text = Loc.T("btn.lrdp.cap");
+            _btnImport.Text = Loc.T("btn.import");
+            _lblImportCap.Text = Loc.T("btn.import.cap");
+            _btnTileWindows.Text = Loc.T("btn.tile");
+            _lblTileCap.Text = Loc.T("btn.tile.cap");
+
+            _lblSearchCaption.Text = Loc.T("main.search.cap");
+            _lblLangCaption.Text = Loc.T("main.lang.cap");
+            UpdateSearchPlaceholder();
+            _lblActionHint.Text = Loc.T("main.default_hint");
+
+            foreach (KeyValuePair<Control, string> kv in _hintKeys)
+            {
+                _toolTip.SetToolTip(kv.Key, Loc.T(kv.Value));
+            }
+
+            if (_listView.Columns.Count >= 8)
+            {
+                _listView.Columns[0].Text = Loc.T("col.name");
+                _listView.Columns[1].Text = Loc.T("col.group");
+                _listView.Columns[2].Text = Loc.T("col.address");
+                _listView.Columns[3].Text = Loc.T("col.login");
+                _listView.Columns[4].Text = Loc.T("col.vm_screen");
+                _listView.Columns[5].Text = Loc.T("col.window");
+                _listView.Columns[6].Text = Loc.T("col.resources");
+                _listView.Columns[7].Text = Loc.T("col.status");
+            }
+
+            ContextMenuStrip oldMenu = _listView.ContextMenuStrip;
+            _listView.ContextMenuStrip = BuildContextMenu();
+            if (oldMenu != null) oldMenu.Dispose();
+
+            RefreshProfilesView();
+            UpdateStatusBar();
+        }
+
+        private void UpdateSearchPlaceholder()
+        {
+            if (_txtSearch != null && _txtSearch.IsHandleCreated)
+            {
+                SendMessage(_txtSearch.Handle, 0x1501, 0, Loc.T("main.search.placeholder")); // EM_SETCUEBANNER
+            }
+        }
+
         private ContextMenuStrip BuildContextMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
-            menu.Items.Add("Подключить в отдельном окне", null, delegate { ConnectSelected(); });
-            menu.Items.Add("Сохранить в файл быстрого запуска (.lrdp)...", null, delegate { ExportSelectedLrdp(); });
+            menu.Items.Add(Loc.T("ctx.connect"), null, delegate { ConnectSelected(); });
+            menu.Items.Add(Loc.T("ctx.save_lrdp"), null, delegate { ExportSelectedLrdp(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Добавить виртуалку...", null, delegate { AddProfile(); });
-            menu.Items.Add("Изменить настройки...", null, delegate { EditSelected(); });
-            menu.Items.Add("Дублировать профиль", null, delegate { DuplicateSelected(); });
-            menu.Items.Add("Удалить", null, delegate { DeleteSelected(); });
+            menu.Items.Add(Loc.T("ctx.add"), null, delegate { AddProfile(); });
+            menu.Items.Add(Loc.T("ctx.edit"), null, delegate { EditSelected(); });
+            menu.Items.Add(Loc.T("ctx.duplicate"), null, delegate { DuplicateSelected(); });
+            menu.Items.Add(Loc.T("ctx.delete"), null, delegate { DeleteSelected(); });
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Разложить открытые окна плиткой", null, delegate { _context.TileOpenWindows(Screen.FromControl(this)); });
-            menu.Items.Add("Свернуть список в трей", null, delegate { _context.MinimizeMainFormToTray(); });
+            menu.Items.Add(Loc.T("ctx.tile"), null, delegate { _context.TileOpenWindows(Screen.FromControl(this)); });
+            menu.Items.Add(Loc.T("ctx.hide_tray"), null, delegate { _context.MinimizeMainFormToTray(); });
             return menu;
         }
 
-        private Button AddToolbarAction(FlowLayoutPanel host, string text, string caption, Color back, Color fore, int width, string hint)
+        private Button AddToolbarAction(FlowLayoutPanel host, string textKey, string capKey, Color back, Color fore, int width, string hintKey, out Label captionLabel)
         {
             Panel cell = new Panel
             {
@@ -238,7 +360,7 @@ namespace LiteRDP.Forms
 
             Button btn = new Button
             {
-                Text = text,
+                Text = Loc.T(textKey),
                 Width = width,
                 Height = 30,
                 Location = new Point(0, 0),
@@ -252,7 +374,7 @@ namespace LiteRDP.Forms
 
             Label lbl = new Label
             {
-                Text = caption,
+                Text = Loc.T(capKey),
                 Width = width,
                 Height = 18,
                 Location = new Point(0, 31),
@@ -261,21 +383,23 @@ namespace LiteRDP.Forms
                 ForeColor = Color.FromArgb(100, 112, 128)
             };
 
-            BindHintEvents(btn, hint);
-            BindHintEvents(lbl, hint);
+            BindHintEvents(btn, hintKey);
+            BindHintEvents(lbl, hintKey);
 
             cell.Controls.Add(btn);
             cell.Controls.Add(lbl);
             host.Controls.Add(cell);
+            captionLabel = lbl;
             return btn;
         }
 
-        private void BindHintEvents(Control ctrl, string hint)
+        private void BindHintEvents(Control ctrl, string hintKey)
         {
-            _toolTip.SetToolTip(ctrl, hint);
-            ctrl.MouseEnter += delegate { if (_lblActionHint != null) _lblActionHint.Text = hint; };
-            ctrl.Enter += delegate { if (_lblActionHint != null) _lblActionHint.Text = hint; };
-            ctrl.MouseLeave += delegate { if (_lblActionHint != null) _lblActionHint.Text = DefaultHintText; };
+            _hintKeys[ctrl] = hintKey;
+            _toolTip.SetToolTip(ctrl, Loc.T(hintKey));
+            ctrl.MouseEnter += delegate { if (_lblActionHint != null) _lblActionHint.Text = Loc.T(hintKey); };
+            ctrl.Enter += delegate { if (_lblActionHint != null) _lblActionHint.Text = Loc.T(hintKey); };
+            ctrl.MouseLeave += delegate { if (_lblActionHint != null) _lblActionHint.Text = Loc.T("main.default_hint"); };
         }
 
         public void RefreshProfilesView()
@@ -300,15 +424,15 @@ namespace LiteRDP.Forms
                 string hvLabel = p.GetHypervisorDisplayName();
                 string hostDisplay = !string.IsNullOrWhiteSpace(p.Host)
                     ? p.Host
-                    : (p.HyperVAutoDetectIp && !string.IsNullOrEmpty(hvLabel) ? "Авто (" + hvLabel + ")" : "");
+                    : (p.HyperVAutoDetectIp && !string.IsNullOrEmpty(hvLabel) ? Loc.Tf("profile.auto_hv", hvLabel) : "");
                 string addr = p.Port == 3389 || string.IsNullOrWhiteSpace(p.Host)
                     ? hostDisplay
                     : string.Format("{0}:{1}", hostDisplay, p.Port);
                 string login = string.IsNullOrWhiteSpace(p.Domain) ? p.Username : string.Format("{0}\\{1}", p.Domain, p.Username);
-                string vmScreen = string.Format("{0}x{1}{2}", p.RemoteWidth, p.RemoteHeight, p.SmartSizing ? " (авто)" : "");
-                string winInfo = string.Format("{0}x{1}{2}", p.WindowWidth, p.WindowHeight, p.LockWindowSize ? " [Фикс]" : "");
+                string vmScreen = string.Format("{0}x{1}{2}", p.RemoteWidth, p.RemoteHeight, p.SmartSizing ? " " + Loc.T("tag.auto") : "");
+                string winInfo = string.Format("{0}x{1}{2}", p.WindowWidth, p.WindowHeight, p.LockWindowSize ? " " + Loc.T("tag.lock") : "");
                 bool isOpen = _context.IsProfileOpen(p.Id);
-                string status = isOpen ? "Открыто" : "Офлайн";
+                string status = isOpen ? Loc.T("status.open") : Loc.T("status.offline");
 
                 string displayName = !string.IsNullOrWhiteSpace(p.Name)
                     ? p.Name
@@ -415,8 +539,8 @@ namespace LiteRDP.Forms
             if (_listView.SelectedItems.Count == 0) return;
 
             string msg = _listView.SelectedItems.Count == 1
-                ? "Удалить выбранную виртуалку?"
-                : string.Format("Удалить выбранные виртуалки ({0} шт.)?", _listView.SelectedItems.Count);
+                ? Loc.T("dlg.delete_one")
+                : Loc.Tf("dlg.delete_many", _listView.SelectedItems.Count);
 
             if (MessageBox.Show(this, msg, "LiteRDP", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             {
@@ -448,10 +572,10 @@ namespace LiteRDP.Forms
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
                 string rawName = string.IsNullOrWhiteSpace(profile.Name) ? profile.Host : profile.Name;
-                sfd.Title = "Сохранить подключение в файл быстрого запуска .lrdp";
+                sfd.Title = Loc.T("dlg.lrdp_title");
                 sfd.FileName = SanitizeFileName(rawName) + ".lrdp";
                 sfd.DefaultExt = "lrdp";
-                sfd.Filter = "Файл быстрого запуска LiteRDP — для этого ПК (*.lrdp)|*.lrdp|Переносной файл LiteRDP — для другого ПК (*.lrdp)|*.lrdp";
+                sfd.Filter = Loc.T("dlg.lrdp_filter");
                 if (sfd.ShowDialog(owner) != DialogResult.OK) return;
 
                 try
@@ -461,14 +585,14 @@ namespace LiteRDP.Forms
                     FileAssociationService.EnsureLrdpAssociationRegistered();
                     MessageBox.Show(
                         owner,
-                        "Файл сохранён:\n" + sfd.FileName + "\n\nДвойной клик по нему сразу подключит вас к виртуалке без открытия списка.",
+                        Loc.Tf("dlg.lrdp_saved", sfd.FileName),
                         "LiteRDP",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(owner, "Ошибка сохранения файла:\n" + ex.Message, "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show(owner, Loc.Tf("dlg.save_err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
         }
@@ -487,8 +611,8 @@ namespace LiteRDP.Forms
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = "Импорт файла подключения (.lrdp или .rdp)";
-                ofd.Filter = "Файлы подключений (*.lrdp;*.rdp)|*.lrdp;*.rdp|Файлы LiteRDP (*.lrdp)|*.lrdp|Файлы RDP (*.rdp)|*.rdp|Все файлы (*.*)|*.*";
+                ofd.Title = Loc.T("dlg.import_title");
+                ofd.Filter = Loc.T("dlg.import_filter");
                 ofd.Multiselect = true;
                 if (ofd.ShowDialog(this) != DialogResult.OK) return;
 
@@ -588,10 +712,10 @@ namespace LiteRDP.Forms
         {
             if (IsDisposed) return;
             long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-            _lblStatus.Text = string.Format("Виртуалок: {0}   |   Открыто окон: {1}   |   Закрытие этого окна при открытой ВМ свернёт его в трей",
+            _lblStatus.Text = Loc.Tf("status.bar",
                 _config.Profiles.Count,
                 _context.OpenSessionCount);
-            _lblRam.Text = string.Format("ОЗУ: ~{0} МБ", mb);
+            _lblRam.Text = Loc.Tf("status.ram", mb);
         }
 
         private void OnMainClosing(object sender, FormClosingEventArgs e)
@@ -624,13 +748,5 @@ namespace LiteRDP.Forms
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, string lParam);
-
-        private static void SetPlaceholder(TextBox tb, string hint)
-        {
-            tb.HandleCreated += delegate
-            {
-                SendMessage(tb.Handle, 0x1501, 0, hint); // EM_SETCUEBANNER
-            };
-        }
     }
 }

@@ -91,8 +91,8 @@ namespace LiteRDP.Forms
         private void InitializeUi()
         {
             Text = string.IsNullOrWhiteSpace(_source.Host) && string.IsNullOrWhiteSpace(_source.Name)
-                ? "Новая виртуальная машина"
-                : "Настройки: " + (string.IsNullOrWhiteSpace(_source.Name) ? _source.Host : _source.Name);
+                ? Loc.T("ed.new_vm")
+                : Loc.Tf("ed.edit_vm", string.IsNullOrWhiteSpace(_source.Name) ? _source.Host : _source.Name);
 
             Icon = Program.GetAppIcon();
             Font = new Font("Segoe UI", 9.5f);
@@ -118,9 +118,9 @@ namespace LiteRDP.Forms
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
 
-            TabPage tabConn = new TabPage("Подключение") { Padding = new Padding(14), AutoScroll = true };
-            TabPage tabDisplay = new TabPage("Экран и Окно") { Padding = new Padding(14) };
-            TabPage tabDevices = new TabPage("Устройства и Ресурсы") { Padding = new Padding(10), AutoScroll = true };
+            TabPage tabConn = new TabPage(Loc.T("ed.tab_conn")) { Padding = new Padding(14), AutoScroll = true };
+            TabPage tabDisplay = new TabPage(Loc.T("ed.tab_display")) { Padding = new Padding(14) };
+            TabPage tabDevices = new TabPage(Loc.T("ed.tab_devices")) { Padding = new Padding(10), AutoScroll = true };
 
             BuildConnectionTab(tabConn);
             BuildDisplayTab(tabDisplay);
@@ -133,17 +133,17 @@ namespace LiteRDP.Forms
 
             Button btnExportLrdp = new Button
             {
-                Text = "Сохранить в .lrdp...",
+                Text = Loc.T("ed.btn_lrdp"),
                 Size = new Size(155, 32),
                 Location = new Point(12, 578),
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left
             };
             btnExportLrdp.Click += OnExportLrdpClick;
-            _toolTip.SetToolTip(btnExportLrdp, "Сохранить конфигурацию этой ВМ в отдельный файл .lrdp: двойной клик сразу запустит виртуалку без главного окна.");
+            _toolTip.SetToolTip(btnExportLrdp, Loc.T("btn.lrdp.hint"));
 
             Button btnSave = new Button
             {
-                Text = "Сохранить",
+                Text = Loc.T("ed.btn_save"),
                 Size = new Size(120, 32),
                 Location = new Point(446, 578),
                 BackColor = Color.FromArgb(25, 118, 210),
@@ -153,17 +153,15 @@ namespace LiteRDP.Forms
             };
             btnSave.FlatAppearance.BorderSize = 0;
             btnSave.Click += OnSaveClick;
-            _toolTip.SetToolTip(btnSave, "Сохранить изменения профиля в общий список.");
 
             Button btnCancel = new Button
             {
-                Text = "Отмена",
+                Text = Loc.T("ed.btn_cancel"),
                 Size = new Size(120, 32),
                 Location = new Point(578, 578),
                 DialogResult = DialogResult.Cancel,
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Right
             };
-            _toolTip.SetToolTip(btnCancel, "Закрыть окно настроек без сохранения изменений.");
 
             Controls.Add(btnExportLrdp);
             Controls.Add(btnSave);
@@ -179,18 +177,17 @@ namespace LiteRDP.Forms
             int inpX = 180;
             int inpW = 466;
 
-            AddLabel(page, "Название (имя ВМ):", lblX, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_name"), lblX, y + 3);
             _txtName = AddTextBox(page, inpX, y, inpW);
             y += 34;
 
-            AddLabel(page, "Группа / папка:", lblX, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_group"), lblX, y + 3);
             _txtGroup = AddTextBox(page, inpX, y, inpW);
             y += 34;
 
-            AddLabel(page, "Адрес (IP или хост):", lblX, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_host"), lblX, y + 3);
             _txtHost = AddTextBox(page, inpX, y, 344);
-            _toolTip.SetToolTip(_txtHost, "IP-адрес или имя ВМ. При включённом автоопределении IP из Hyper-V можно оставить пустым.");
-            AddLabel(page, "Порт:", 535, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_port"), 535, y + 3);
             _numPort = new NumericUpDown
             {
                 Location = new Point(582, y),
@@ -202,16 +199,16 @@ namespace LiteRDP.Forms
             page.Controls.Add(_numPort);
             y += 34;
 
-            AddLabel(page, "Логин (Пользователь):", lblX, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_user"), lblX, y + 3);
             _txtUsername = AddTextBox(page, inpX, y, inpW);
             y += 34;
 
-            AddLabel(page, "Пароль:", lblX, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_pass"), lblX, y + 3);
             _txtPassword = AddTextBox(page, inpX, y, 360);
             _txtPassword.UseSystemPasswordChar = true;
             _chkShowPassword = new CheckBox
             {
-                Text = "Показать",
+                Text = Loc.T("ed.chk_show_pass"),
                 Location = new Point(552, y + 2),
                 AutoSize = true
             };
@@ -222,13 +219,13 @@ namespace LiteRDP.Forms
             page.Controls.Add(_chkShowPassword);
             y += 34;
 
-            AddLabel(page, "Домен (если нужен):", lblX, y + 3);
+            AddLabel(page, Loc.T("ed.lbl_domain"), lblX, y + 3);
             _txtDomain = AddTextBox(page, inpX, y, inpW);
             y += 36;
 
             Label lblSecInfo = new Label
             {
-                Text = "Пароль шифруется встроенным модулем Windows DPAPI и привязывается к текущему пользователю Windows.",
+                Text = Loc.T("ed.lbl_sec_info"),
                 ForeColor = Color.FromArgb(95, 105, 120),
                 Location = new Point(inpX, y),
                 Size = new Size(inpW, 24)
@@ -238,7 +235,7 @@ namespace LiteRDP.Forms
 
             _chkAutoReconnect = new CheckBox
             {
-                Text = "Автоматически переподключаться при кратковременном обрыве сети",
+                Text = Loc.T("ed.chk_autoreconnect"),
                 Location = new Point(inpX, y),
                 AutoSize = true
             };
@@ -247,7 +244,7 @@ namespace LiteRDP.Forms
 
             _chkAdminConsole = new CheckBox
             {
-                Text = "Подключаться к консольной сессии администратора (/admin)",
+                Text = Loc.T("ed.chk_admin"),
                 Location = new Point(inpX, y),
                 AutoSize = true
             };
@@ -256,12 +253,12 @@ namespace LiteRDP.Forms
 
             GroupBox grpHv = new GroupBox
             {
-                Text = "Интеграция с гипервизором (автозапуск и авто-IP)",
+                Text = Loc.T("ed.grp_hv"),
                 Location = new Point(12, y),
                 Size = new Size(652, 174)
             };
 
-            AddLabel(grpHv, "Гипервизор:", 14, 27);
+            AddLabel(grpHv, Loc.T("ed.lbl_hv"), 14, 27);
             _cmbHypervisor = new ComboBox
             {
                 Location = new Point(168, 24),
@@ -270,74 +267,67 @@ namespace LiteRDP.Forms
             };
             _cmbHypervisor.Items.AddRange(new object[]
             {
-                "Отключено (только RDP)",
-                "Hyper-V (встроенный в Windows)",
-                "Oracle VirtualBox",
-                "VMware Workstation / Player"
+                Loc.T("ed.hv_none"),
+                Loc.T("ed.hv_hyperv"),
+                Loc.T("ed.hv_vbox"),
+                Loc.T("ed.hv_vmware")
             });
             _cmbHypervisor.SelectedIndexChanged += OnHypervisorTypeChanged;
-            _toolTip.SetToolTip(_cmbHypervisor, "Выберите программу, в которой создана ваша виртуальная машина, для её автозапуска и определения IP.");
             grpHv.Controls.Add(_cmbHypervisor);
 
             _btnHyperVAdmins = new Button
             {
-                Text = "Права без UAC",
+                Text = Loc.T("ed.btn_hv_admins"),
                 Location = new Point(444, 23),
                 Size = new Size(194, 27),
                 Visible = false
             };
-            _toolTip.SetToolTip(_btnHyperVAdmins, "Добавить вашу учётку в группу «Администраторы Hyper-V», чтобы ВМ запускались без окон подтверждения UAC.");
             _btnHyperVAdmins.Click += delegate { HyperVService.AddCurrentUserToHyperVAdmins(this); };
             grpHv.Controls.Add(_btnHyperVAdmins);
 
             _btnBrowseVmx = new Button
             {
-                Text = "Выбрать .vmx...",
+                Text = Loc.T("ed.btn_browse_vmx"),
                 Location = new Point(444, 23),
                 Size = new Size(194, 27),
                 Visible = false
             };
-            _toolTip.SetToolTip(_btnBrowseVmx, "Указать файл конфигурации виртуальной машины VMware (.vmx) вручную.");
             _btnBrowseVmx.Click += OnBrowseVmxClick;
             grpHv.Controls.Add(_btnBrowseVmx);
 
-            AddLabel(grpHv, "ВМ (имя / .vmx):", 14, 60);
+            AddLabel(grpHv, Loc.T("ed.lbl_hv_vm"), 14, 60);
             _cmbHyperVVmName = new ComboBox
             {
                 Location = new Point(168, 57),
                 Size = new Size(364, 25),
                 DropDownStyle = ComboBoxStyle.DropDown
             };
-            _toolTip.SetToolTip(_cmbHyperVVmName, "Выберите ВМ из списка или введите точное имя (для VMware можно указать путь к .vmx).");
             grpHv.Controls.Add(_cmbHyperVVmName);
 
             _btnRefreshHyperV = new Button
             {
-                Text = "Обновить",
+                Text = Loc.T("ed.btn_refresh"),
                 Location = new Point(538, 56),
                 Size = new Size(100, 27)
             };
-            _toolTip.SetToolTip(_btnRefreshHyperV, "Считать список ВМ для выбранного гипервизора на этом ПК.");
             _btnRefreshHyperV.Click += delegate { RefreshHypervisorVmList(true); };
             grpHv.Controls.Add(_btnRefreshHyperV);
 
             _chkHyperVAutoStart = new CheckBox
             {
-                Text = "Автоматически запускать ВМ при подключении",
+                Text = Loc.T("ed.chk_hv_start"),
                 Font = new Font(Font, FontStyle.Bold),
                 Location = new Point(14, 93),
                 AutoSize = true
             };
-            _toolTip.SetToolTip(_chkHyperVAutoStart, "Если ВМ выключена, сохранена или на паузе — LiteRDP сам запустит её в фоне и дождётся готовности RDP.");
             grpHv.Controls.Add(_chkHyperVAutoStart);
 
             _chkHyperVAutoIp = new CheckBox
             {
-                Text = "Авто-IP из гипервизора",
+                Text = Loc.T("ed.chk_hv_ip"),
                 Location = new Point(405, 93),
                 AutoSize = true
             };
-            _toolTip.SetToolTip(_chkHyperVAutoIp, "При каждом подключении автоматически берёт актуальный IPv4-адрес ВМ прямо из гипервизора.");
             grpHv.Controls.Add(_chkHyperVAutoIp);
 
             _lblHvHint = new Label
@@ -356,12 +346,12 @@ namespace LiteRDP.Forms
         {
             GroupBox grpRemote = new GroupBox
             {
-                Text = "Разрешение внутри виртуалки (фиксированное)",
+                Text = Loc.T("ed.grp_remote"),
                 Location = new Point(12, 10),
                 Size = new Size(652, 165)
             };
 
-            AddLabel(grpRemote, "Пресет экрана ВМ:", 16, 30);
+            AddLabel(grpRemote, Loc.T("ed.lbl_remote_preset"), 16, 30);
             _cmbRemotePreset = new ComboBox
             {
                 Location = new Point(180, 27),
@@ -375,23 +365,22 @@ namespace LiteRDP.Forms
                 "1600 x 900",
                 "1366 x 768",
                 "1280 x 720 (HD)",
-                "Произвольное"
+                Loc.T("ed.custom")
             });
             _cmbRemotePreset.SelectedIndexChanged += OnRemotePresetChanged;
-            _toolTip.SetToolTip(_cmbRemotePreset, "Фиксированное разрешение рабочего стола внутри самой виртуальной машины.");
             grpRemote.Controls.Add(_cmbRemotePreset);
 
-            AddLabel(grpRemote, "Глубина цвета:", 442, 30);
+            AddLabel(grpRemote, Loc.T("ed.lbl_color"), 442, 30);
             _cmbColorDepth = new ComboBox
             {
                 Location = new Point(552, 27),
                 Size = new Size(84, 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
-            _cmbColorDepth.Items.AddRange(new object[] { "32 бита", "24 бита", "16 бит" });
+            _cmbColorDepth.Items.AddRange(new object[] { "32-bit", "24-bit", "16-bit" });
             grpRemote.Controls.Add(_cmbColorDepth);
 
-            AddLabel(grpRemote, "Ширина x Высота:", 16, 66);
+            AddLabel(grpRemote, Loc.T("ed.lbl_wh"), 16, 66);
             _numRemoteW = new NumericUpDown { Location = new Point(180, 63), Size = new Size(85, 25), Minimum = 640, Maximum = 7680, Value = 1920 };
             Label lblX = new Label { Text = "x", Location = new Point(272, 66), AutoSize = true };
             _numRemoteH = new NumericUpDown { Location = new Point(288, 63), Size = new Size(85, 25), Minimum = 480, Maximum = 4320, Value = 1080 };
@@ -403,17 +392,16 @@ namespace LiteRDP.Forms
 
             _chkSmartSizing = new CheckBox
             {
-                Text = "Умный автомасштаб — всегда растягивать экран ВМ ровно на всё окно",
+                Text = Loc.T("ed.chk_smart"),
                 Font = new Font(Font, FontStyle.Bold),
                 Location = new Point(16, 102),
                 AutoSize = true
             };
-            _toolTip.SetToolTip(_chkSmartSizing, "Как бы вы ни меняли размер окна, внутри ВМ всегда остаётся выбранное разрешение, вписанное ровно в окно.");
             grpRemote.Controls.Add(_chkSmartSizing);
 
             Label lblHint = new Label
             {
-                Text = "Как бы вы ни тянули окно, внутри виртуалки сохраняется выбранное разрешение (например 1920x1080).",
+                Text = Loc.T("ed.lbl_smart_hint"),
                 ForeColor = Color.FromArgb(90, 100, 115),
                 Location = new Point(36, 128),
                 Size = new Size(600, 26)
@@ -423,12 +411,12 @@ namespace LiteRDP.Forms
 
             GroupBox grpWin = new GroupBox
             {
-                Text = "Окно на локальном мониторе (перед запуском и по умолчанию)",
+                Text = Loc.T("ed.grp_win"),
                 Location = new Point(12, 182),
                 Size = new Size(652, 195)
             };
 
-            AddLabel(grpWin, "Пресет размера окна:", 16, 30);
+            AddLabel(grpWin, Loc.T("ed.lbl_win_preset"), 16, 30);
             _cmbWinPreset = new ComboBox
             {
                 Location = new Point(180, 27),
@@ -437,22 +425,21 @@ namespace LiteRDP.Forms
             };
             _cmbWinPreset.Items.AddRange(new object[]
             {
-                "Мини 320 x 180",
-                "Мини 400 x 225",
-                "Мини 480 x 270 (25%)",
-                "Компакт 640 x 360 (33%)",
+                "320 x 180",
+                "400 x 225",
+                "480 x 270 (25%)",
+                "640 x 360 (33%)",
                 "800 x 450",
                 "960 x 540 (50%)",
                 "1280 x 720 (67%)",
                 "1600 x 900",
                 "1920 x 1080 (100%)",
-                "Произвольный"
+                Loc.T("ed.custom")
             });
             _cmbWinPreset.SelectedIndexChanged += OnWindowPresetChanged;
-            _toolTip.SetToolTip(_cmbWinPreset, "Быстрый выбор размера окна перед запуском, включая минимальные компактные варианты.");
             grpWin.Controls.Add(_cmbWinPreset);
 
-            AddLabel(grpWin, "Пропорции:", 388, 30);
+            AddLabel(grpWin, Loc.T("ed.lbl_ratio"), 388, 30);
             _cmbAspectRatio = new ComboBox
             {
                 Location = new Point(474, 27),
@@ -461,25 +448,22 @@ namespace LiteRDP.Forms
             };
             _cmbAspectRatio.Items.AddRange(new object[]
             {
-                "Как у ВМ (авто)",
+                Loc.T("ed.ratio_auto"),
                 "16:9",
                 "16:10",
                 "4:3",
                 "21:9",
-                "Свободно"
+                Loc.T("ed.ratio_free")
             });
             _cmbAspectRatio.SelectedIndexChanged += OnAspectRatioChanged;
-            _toolTip.SetToolTip(_cmbAspectRatio, "При изменении ширины или высоты окна вторая сторона автоматически пересчитается по выбранному соотношению сторон.");
             grpWin.Controls.Add(_cmbAspectRatio);
 
-            AddLabel(grpWin, "Ширина x Высота:", 16, 66);
+            AddLabel(grpWin, Loc.T("ed.lbl_wh"), 16, 66);
             _numWinW = new NumericUpDown { Location = new Point(180, 63), Size = new Size(85, 25), Minimum = 160, Maximum = 7680, Value = 1280 };
             Label lblX2 = new Label { Text = "x", Location = new Point(272, 66), AutoSize = true };
             _numWinH = new NumericUpDown { Location = new Point(288, 63), Size = new Size(85, 25), Minimum = 90, Maximum = 4320, Value = 720 };
             _numWinW.ValueChanged += OnWindowWidthChanged;
             _numWinH.ValueChanged += OnWindowHeightChanged;
-            _toolTip.SetToolTip(_numWinW, "Ширина области экрана ВМ на вашем мониторе (от 160 пикселей).");
-            _toolTip.SetToolTip(_numWinH, "Высота области экрана ВМ на вашем мониторе (от 90 пикселей).");
             grpWin.Controls.Add(_numWinW);
             grpWin.Controls.Add(lblX2);
             grpWin.Controls.Add(_numWinH);
@@ -491,25 +475,22 @@ namespace LiteRDP.Forms
 
             _chkLockSize = new CheckBox
             {
-                Text = "Зафиксировать размер окна (запретить растягивание рамки мышью)",
+                Text = Loc.T("ed.chk_lock"),
                 Location = new Point(16, 102),
                 AutoSize = true
             };
-            _toolTip.SetToolTip(_chkLockSize, "Блокирует изменение размера окна мышью и кнопку разворачивания (можно переключать и через ПКМ по заголовку окна).");
             _chkRememberBounds = new CheckBox
             {
-                Text = "Запоминать последнюю позицию и размер окна при закрытии",
+                Text = Loc.T("ed.chk_remember"),
                 Location = new Point(16, 130),
                 AutoSize = true
             };
-            _toolTip.SetToolTip(_chkRememberBounds, "При следующем запуске окно откроется там же и в том же размере.");
             _chkTopMost = new CheckBox
             {
-                Text = "Закрепить окно поверх всех остальных окон",
+                Text = Loc.T("ed.chk_topmost"),
                 Location = new Point(16, 158),
                 AutoSize = true
             };
-            _toolTip.SetToolTip(_chkTopMost, "Окно виртуалки всегда остаётся поверх других программ.");
 
             grpWin.Controls.Add(_chkLockSize);
             grpWin.Controls.Add(_chkRememberBounds);
@@ -518,12 +499,12 @@ namespace LiteRDP.Forms
 
             GroupBox grpInput = new GroupBox
             {
-                Text = "Клавиатура, горячие клавиши и графика",
+                Text = Loc.T("ed.grp_input"),
                 Location = new Point(12, 384),
                 Size = new Size(652, 125)
             };
 
-            AddLabel(grpInput, "Клавиши и хоткеи:", 16, 28);
+            AddLabel(grpInput, Loc.T("ed.lbl_keys"), 16, 28);
             _cmbKeyboardHook = new ComboBox
             {
                 Location = new Point(180, 25),
@@ -532,18 +513,16 @@ namespace LiteRDP.Forms
             };
             _cmbKeyboardHook.Items.AddRange(new object[]
             {
-                "На локальном ПК (все хоткеи и мышь всегда на основном ПК)",
-                "В окне ВМ (перехватывает Alt+Tab, Win и хоткеи внутри ВМ)",
-                "Только в полном экране (как в Royal TS — Alt+S работает на основном ПК)"
+                Loc.T("ed.kb_local"),
+                Loc.T("ed.kb_remote"),
+                Loc.T("ed.kb_fullscreen")
             });
-            _toolTip.SetToolTip(_cmbKeyboardHook, "Выберите «Только в полном экране» или «На локальном ПК», чтобы макросы мыши и хоткеи вроде Alt+S срабатывали на основном компьютере.");
             grpInput.Controls.Add(_cmbKeyboardHook);
 
-            _chkFontSmoothing = new CheckBox { Text = "Сглаживание шрифтов (ClearType)", Location = new Point(16, 62), AutoSize = true };
-            _chkWallpaper = new CheckBox { Text = "Обои рабочего стола", Location = new Point(285, 62), AutoSize = true };
-            _chkDirectX = new CheckBox { Text = "Аппаратное ускорение DirectX / GPU", Location = new Point(16, 90), AutoSize = true };
-            _chkBgScroll = new CheckBox { Text = "Скролл без клика по окну (в фоне)", Location = new Point(285, 90), AutoSize = true };
-            _toolTip.SetToolTip(_chkBgScroll, "Позволяет прокручивать колесом мыши внутри неактивного окна ВМ при наведении, не переключая фокус с основного ПК.");
+            _chkFontSmoothing = new CheckBox { Text = Loc.T("ed.chk_cleartype"), Location = new Point(16, 62), AutoSize = true };
+            _chkWallpaper = new CheckBox { Text = Loc.T("ed.chk_wallpaper"), Location = new Point(285, 62), AutoSize = true };
+            _chkDirectX = new CheckBox { Text = Loc.T("ed.chk_directx"), Location = new Point(16, 90), AutoSize = true };
+            _chkBgScroll = new CheckBox { Text = Loc.T("ed.chk_bg_scroll"), Location = new Point(285, 90), AutoSize = true };
 
             grpInput.Controls.Add(_chkFontSmoothing);
             grpInput.Controls.Add(_chkWallpaper);
@@ -556,20 +535,20 @@ namespace LiteRDP.Forms
         {
             GroupBox grpAudio = new GroupBox
             {
-                Text = "Буфер обмена, звук и микрофон",
+                Text = Loc.T("ed.grp_audio"),
                 Location = new Point(10, 8),
                 Size = new Size(632, 126)
             };
 
             _chkClipboard = new CheckBox
             {
-                Text = "Общий буфер обмена (текст, скриншоты и копирование файлов)",
+                Text = Loc.T("ed.chk_clipboard"),
                 Location = new Point(14, 24),
                 AutoSize = true
             };
             grpAudio.Controls.Add(_chkClipboard);
 
-            AddLabel(grpAudio, "Вывод звука:", 14, 56);
+            AddLabel(grpAudio, Loc.T("ed.lbl_audio"), 14, 56);
             _cmbAudioMode = new ComboBox
             {
                 Location = new Point(112, 53),
@@ -578,13 +557,13 @@ namespace LiteRDP.Forms
             };
             _cmbAudioMode.Items.AddRange(new object[]
             {
-                "Воспроизводить на этом ПК",
-                "Оставить на виртуалке",
-                "Не воспроизводить (выкл)"
+                Loc.T("ed.audio_local"),
+                Loc.T("ed.audio_remote"),
+                Loc.T("ed.audio_off")
             });
             grpAudio.Controls.Add(_cmbAudioMode);
 
-            AddLabel(grpAudio, "Качество:", 342, 56);
+            AddLabel(grpAudio, Loc.T("ed.lbl_audio_q"), 342, 56);
             _cmbAudioQuality = new ComboBox
             {
                 Location = new Point(415, 53),
@@ -593,15 +572,15 @@ namespace LiteRDP.Forms
             };
             _cmbAudioQuality.Items.AddRange(new object[]
             {
-                "Динамическое (рекомендуется)",
-                "Среднее (сжатие)",
-                "Высокое (без сжатия)"
+                Loc.T("ed.audio_q_dyn"),
+                Loc.T("ed.audio_q_med"),
+                Loc.T("ed.audio_q_high")
             });
             grpAudio.Controls.Add(_cmbAudioQuality);
 
             _chkMicrophone = new CheckBox
             {
-                Text = "Пробрасывать микрофон (запись голоса внутри виртуалки)",
+                Text = Loc.T("ed.chk_mic"),
                 Location = new Point(14, 90),
                 AutoSize = true
             };
@@ -610,12 +589,12 @@ namespace LiteRDP.Forms
 
             GroupBox grpDrives = new GroupBox
             {
-                Text = "Диски и флешки",
+                Text = Loc.T("ed.grp_drives"),
                 Location = new Point(10, 142),
                 Size = new Size(632, 168)
             };
 
-            AddLabel(grpDrives, "Режим дисков:", 14, 28);
+            AddLabel(grpDrives, Loc.T("ed.lbl_drive_mode"), 14, 28);
             _cmbDriveMode = new ComboBox
             {
                 Location = new Point(128, 25),
@@ -624,9 +603,9 @@ namespace LiteRDP.Forms
             };
             _cmbDriveMode.Items.AddRange(new object[]
             {
-                "Не пробрасывать диски",
-                "Все локальные диски",
-                "Только выбранные диски:"
+                Loc.T("ed.drv_none"),
+                Loc.T("ed.drv_all"),
+                Loc.T("ed.drv_sel")
             });
             _cmbDriveMode.SelectedIndexChanged += delegate
             {
@@ -636,11 +615,10 @@ namespace LiteRDP.Forms
 
             _btnRescanDevices = new Button
             {
-                Text = "Обновить устройства",
+                Text = Loc.T("ed.btn_rescan"),
                 Location = new Point(452, 23),
                 Size = new Size(162, 27)
             };
-            _toolTip.SetToolTip(_btnRescanDevices, "Заново просканировать подключённые к ПК диски, флешки, камеры и USB-устройства.");
             _btnRescanDevices.Click += delegate
             {
                 LoadHostDevicesAsyncFriendly();
@@ -658,7 +636,7 @@ namespace LiteRDP.Forms
 
             _chkDynamicDrives = new CheckBox
             {
-                Text = "Автоматически подключать флешки и внешние диски, вставленные во время работы",
+                Text = Loc.T("ed.chk_dyn_drives"),
                 Location = new Point(14, 136),
                 AutoSize = true
             };
@@ -667,19 +645,19 @@ namespace LiteRDP.Forms
 
             GroupBox grpPeripherals = new GroupBox
             {
-                Text = "Принтеры, порты, веб-камеры и USB / Plug & Play устройства",
+                Text = Loc.T("ed.grp_periph"),
                 Location = new Point(10, 318),
                 Size = new Size(632, 310)
             };
 
-            _chkPrinters = new CheckBox { Text = "Принтеры", Location = new Point(14, 26), AutoSize = true };
-            _chkPorts = new CheckBox { Text = "COM / LPT порты", Location = new Point(145, 26), AutoSize = true };
-            _chkSmartCards = new CheckBox { Text = "Смарт-карты / токены", Location = new Point(315, 26), AutoSize = true };
+            _chkPrinters = new CheckBox { Text = Loc.T("ed.chk_printers"), Location = new Point(14, 26), AutoSize = true };
+            _chkPorts = new CheckBox { Text = Loc.T("ed.chk_ports"), Location = new Point(145, 26), AutoSize = true };
+            _chkSmartCards = new CheckBox { Text = Loc.T("ed.chk_smartcards"), Location = new Point(315, 26), AutoSize = true };
             grpPeripherals.Controls.Add(_chkPrinters);
             grpPeripherals.Controls.Add(_chkPorts);
             grpPeripherals.Controls.Add(_chkSmartCards);
 
-            AddLabel(grpPeripherals, "Веб-камеры:", 14, 60);
+            AddLabel(grpPeripherals, Loc.T("ed.lbl_cams"), 14, 60);
             _cmbCameraMode = new ComboBox
             {
                 Location = new Point(128, 57),
@@ -688,9 +666,9 @@ namespace LiteRDP.Forms
             };
             _cmbCameraMode.Items.AddRange(new object[]
             {
-                "Не пробрасывать камеры",
-                "Все камеры",
-                "Только выбранные камеры:"
+                Loc.T("ed.cam_none"),
+                Loc.T("ed.cam_all"),
+                Loc.T("ed.cam_sel")
             });
             _cmbCameraMode.SelectedIndexChanged += delegate
             {
@@ -706,7 +684,7 @@ namespace LiteRDP.Forms
             };
             grpPeripherals.Controls.Add(_clbCameras);
 
-            AddLabel(grpPeripherals, "PnP / USB:", 14, 154);
+            AddLabel(grpPeripherals, Loc.T("ed.lbl_pnp"), 14, 154);
             _cmbDeviceMode = new ComboBox
             {
                 Location = new Point(128, 151),
@@ -715,9 +693,9 @@ namespace LiteRDP.Forms
             };
             _cmbDeviceMode.Items.AddRange(new object[]
             {
-                "Не пробрасывать устройства",
-                "Все поддерживаемые устройства",
-                "Только выбранные устройства:"
+                Loc.T("ed.pnp_none"),
+                Loc.T("ed.pnp_all"),
+                Loc.T("ed.pnp_sel")
             });
             _cmbDeviceMode.SelectedIndexChanged += delegate
             {
@@ -735,7 +713,7 @@ namespace LiteRDP.Forms
 
             _chkDynamicDevices = new CheckBox
             {
-                Text = "Автоматически подключать новые USB / PnP устройства на лету",
+                Text = Loc.T("ed.chk_dyn_pnp"),
                 Location = new Point(14, 276),
                 AutoSize = true
             };
@@ -913,7 +891,7 @@ namespace LiteRDP.Forms
             }
             if (_clbCameras.Items.Count == 0)
             {
-                _clbCameras.Items.Add(new ListEntry("", "(Камеры не обнаружены на этом ПК)"), false);
+                _clbCameras.Items.Add(new ListEntry("", Loc.T("ed.no_cams")), false);
             }
 
             HashSet<string> savedDevices = new HashSet<string>(p.SelectedDeviceIds ?? new List<string>(), StringComparer.OrdinalIgnoreCase);
@@ -924,7 +902,7 @@ namespace LiteRDP.Forms
             }
             if (_clbDevices.Items.Count == 0)
             {
-                _clbDevices.Items.Add(new ListEntry("", "(Поддерживаемые PnP-устройства не найдены)"), false);
+                _clbDevices.Items.Add(new ListEntry("", Loc.T("ed.no_pnp")), false);
             }
         }
 
@@ -1125,16 +1103,16 @@ namespace LiteRDP.Forms
             switch (hv)
             {
                 case HypervisorType.HyperV:
-                    _lblHvHint.Text = "Совет для Hyper-V: чтобы запуск и авто-IP работали без запросов UAC, один раз нажмите «Права без UAC» и перезайдите в Windows.";
+                    _lblHvHint.Text = Loc.T("ed.hv_hint_hyperv");
                     break;
                 case HypervisorType.VirtualBox:
-                    _lblHvHint.Text = "VirtualBox: работает без прав администратора через VBoxManage. Для авто-IP внутри ВМ должны быть установлены Guest Additions.";
+                    _lblHvHint.Text = Loc.T("ed.hv_hint_vbox");
                     break;
                 case HypervisorType.VMware:
-                    _lblHvHint.Text = "VMware: запускает ВМ в фоне через vmrun (nogui). Выберите ВМ из списка или укажите .vmx файл; для авто-IP нужны VMware Tools.";
+                    _lblHvHint.Text = Loc.T("ed.hv_hint_vmware");
                     break;
                 default:
-                    _lblHvHint.Text = "Подключение напрямую по указанному адресу и порту RDP (подходит для любых ВМ и удалённых серверов).";
+                    _lblHvHint.Text = Loc.T("ed.hv_hint_none");
                     break;
             }
         }
@@ -1214,14 +1192,14 @@ namespace LiteRDP.Forms
 
             if ((hvStart || hvAutoIp) && string.IsNullOrEmpty(hvVmName))
             {
-                MessageBox.Show(this, "Укажите имя виртуальной машины (или путь к .vmx) в блоке гипервизора.", "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, Loc.T("ed.val_hv_vm"), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _cmbHyperVVmName.Focus();
                 return null;
             }
 
             if (string.IsNullOrEmpty(host) && !hvAutoIp)
             {
-                MessageBox.Show(this, "Укажите IP-адрес / хост виртуалки или включите авто-IP из гипервизора.", "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, Loc.T("ed.val_host"), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 _txtHost.Focus();
                 return null;
             }
