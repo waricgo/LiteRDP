@@ -2,7 +2,7 @@
 
 # LiteRDP
 
-**Ultra-lightweight, single-file portable Windows 10/11 (x64) native RDP client with Smart Sizing, mini/locked windows, `.lrdp` direct launch, flexible device redirection, Hyper-V / VirtualBox / VMware auto-start, and 20 UI languages.**
+**Ultra-lightweight, single-file portable Windows 10/11 (x64) native RDP client with Smart Sizing, Dark/Light themes, folder groups, live Ping status, borderless/mini/locked windows, 1-click screenshots, multi-monitor full screen, encrypted `.lrdpbak` vault backup, Hyper-V / VirtualBox / VMware auto-start, and 20 UI languages.**
 
 🇬🇧 **English** | 🇷🇺 **[Русский (README.ru.md)](README.ru.md)**
 
@@ -16,11 +16,22 @@ Created by **[waricgo](https://github.com/waricgo)**
 
 ---
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/main-dark.png" alt="LiteRDP Dark Mode — Manager with Folder Groups & Live Ping" width="90%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/settings-dark.png" alt="LiteRDP Dark Mode — Display & Window Settings" width="62%" />
+</p>
+
+---
+
 ## Why LiteRDP?
 
 Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down when juggling multiple VMs. **LiteRDP** strips away everything unnecessary while keeping the features power users actually rely on:
 
-- **Single portable `.exe` (~1.2 MB):** Zero installation, zero external runtimes, instant launch, and ~20–30 MB RAM footprint.
+- **Single portable `.exe` (~1.25 MB):** Zero installation, zero external runtimes, instant launch, and ~25–45 MB RAM footprint.
 - **Fixed VM Resolution + Smart Sizing:** Keep your VM locked at `1920×1080` (or any custom resolution) while stretching it cleanly across any window size or aspect ratio — even tiny `320×180` / `480×270` monitor tiles!
 - **Independent VM Windows & Window Size Lock:** Each VM opens in its own clean, toolbar-free window. Lock window borders against accidental resizing with one click, and hide the manager to the system tray without closing running VMs.
 
@@ -34,8 +45,16 @@ Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down
 - **Flexible Window Sizing, Mini Presets & Aspect Ratio Lock**
   - Supports client window sizes down to **`160×90`**, with built-in presets (`320×180`, `400×225`, `480×270`, `640×360`, `800×450`, `960×540`, `1280×720`, `1600×900`, `1920×1080`).
   - Automatic aspect-ratio calculator before launch (`Auto`, `16:9`, `16:10`, `4:3`, `21:9`, `Free`).
-  - Right-click the VM window titlebar for instant actions: **Lock Window Size**, **Always on Top**, **Smart Sizing**, **Quick Window Sizes**, **Fullscreen**, **Send Ctrl+Alt+Del**, **Host Hotkeys in Window**, and **Reconnect**.
+  - Right-click the VM window titlebar for instant actions: **Lock Window Size**, **Always on Top**, **Smart Sizing**, **Borderless Window**, **Window Opacity (100% / 85% / 70%)**, **Screenshot (Clipboard / PNG)**, **Quick Window Sizes**, **Fullscreen**, **Send Ctrl+Alt+Del**, **Host Hotkeys in Window**, and **Reconnect**.
+  - **Multi-Monitor Full Screen (`UseMultimon`):** optional 1-checkbox support for spanning a full-screen RDP session across all connected monitors.
   - **Tile Open Windows** button in the manager arranges all active VM windows into a neat grid.
+- **Dark / Light / System Theme, Folder Groups & Live Ping**
+  - Switch between **System**, **Light**, and **Dark** themes on the fly (including native Windows 10/11 dark titlebars via `DwmSetWindowAttribute`).
+  - Organize VMs into collapsible **Folder Groups**, filter by group, and launch every VM in a folder at once via **▶ Open Group**.
+  - **Live Reachability & Ping:** non-blocking background TCP probe shows `● Online (X ms)` / `○ Offline` right in the VM list.
+- **Encrypted Vault Backup (`.lrdpbak`) & On-Demand Update Check**
+  - Export or import all VM profiles and passwords in a single password-protected `.lrdpbak` file (PBKDF2 100k + AES-256-CBC + HMAC-SHA256) for instant migration to another PC.
+  - **Updates** button checks GitHub Releases strictly when clicked (zero background network calls).
 - **System Tray & Standalone `.lrdp` Quick-Launch Files**
   - Closing the manager while VMs are open minimizes it to the system tray; VMs keep running independently.
   - Export any VM to a standalone `.lrdp` file (automatically associated per-user in `HKCU` with no admin rights required). Double-clicking a `.lrdp` file launches **only that VM window immediately**, saving window size/position back to the file.

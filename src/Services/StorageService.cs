@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -435,6 +436,259 @@ namespace LiteRDP.Services
                 }
             }
             p.DriveMode = p.SelectedDrives.Count > 0 ? ResourceRedirectMode.Selected : ResourceRedirectMode.None;
+        }
+
+        [DataContract]
+        private sealed class BackupPayload
+        {
+            [DataMember(Order = 1)]
+            public int Version { get; set; }
+
+            [DataMember(Order = 2)]
+            public string ExportedUtc { get; set; }
+
+            [DataMember(Order = 3)]
+            public List<VmProfile> Profiles { get; set; }
+        }
+
+        [DataContract]
+        private sealed class EncryptedBackupEnvelope
+        {
+            [DataMember(Order = 1)]
+            public int Version { get; set; }
+
+            [DataMember(Order = 2)]
+            public string Salt { get; set; }
+
+            [DataMember(Order = 3)]
+            public string Iv { get; set; }
+
+            [DataMember(Order = 4)]
+            public string Hmac { get; set; }
+
+            [DataMember(Order = 5)]
+            public string Data { get; set; }
+        }
+
+        /// <summary>
+        /// Экспортирует все профили ВМ (включая пароли) в один файл .lrdpbak,
+        /// защищённый мастер-паролем (PBKDF2 100k + AES-256-CBC + HMAC-SHA256).
+        /// </summary>
+        public static void ExportEncryptedBackup(string filePath, AppConfig config, string masterPassword)
+        {
+            if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentNullException("filePath");
+            if (config == null) throw new ArgumentNullException("config");
+            if (string.IsNullOrEmpty(masterPassword)) throw new ArgumentException("Master password is required.");
+
+            BackupPayload payload = new BackupPayload
+            {
+                Version = 1,
+                ExportedUtc = DateTime.UtcNow.ToString("o"),
+                Profiles = new List<VmProfile>()
+            };
+
+            if (config.Profiles != null)
+            {
+                foreach (VmProfile p in config.Profiles)
+                {
+                    if (p == null) continue;
+                    VmProfile copy = p.CloneForExport();
+                    copy.Normalize();
+                    // Внутри зашифрованного контейнера храним открытый пароль, чтобы на новом ПК перешифровать через DPAPI.
+                    copy.EncryptedPassword = DecryptPassword(p.EncryptedPassword);
+                    payload.Profiles.Add(copy);
+                }
+            }
+
+            byte[] plainJson;
+            DataContractJsonSerializer payloadSer = new DataContractJsonSerializer(typeof(BackupPayload));
+            using (MemoryStream ms = new MemoryStream())
+            {
+                payloadSer.WriteObject(ms, payload);
+                plainJson = ms.ToArray();
+            }
+
+            byte[] salt = new byte[16];
+            byte[] iv = new byte[16];
+            using (RNGCryptoServiceProvider rng = new RNGCryptoServiceProvider())
+            {
+                rng.GetBytes(salt);
+                rng.GetBytes(iv);
+            }
+
+            byte[] encKey;
+            byte[] macKey;
+            DeriveBackupKeys(masterPassword, salt, out encKey, out macKey);
+
+            byte[] cipherBytes;
+            using (AesManaged aes = new AesManaged())
+            {
+                aes.KeySize = 256;
+                aes.BlockSize = 128;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                aes.Key = encKey;
+                aes.IV = iv;
+
+                using (MemoryStream ms = new MemoryStream())
+                using (CryptoStream cs = new CryptoStream(ms, aes.CreateEncryptor(), CryptoStreamMode.Write))
+                {
+                    cs.Write(plainJson, 0, plainJson.Length);
+                    cs.FlushFinalBlock();
+                    cipherBytes = ms.ToArray();
+                }
+            }
+
+            byte[] hmac = ComputeBackupHmac(macKey, salt, iv, cipherBytes);
+            EncryptedBackupEnvelope env = new EncryptedBackupEnvelope
+            {
+                Version = 1,
+                Salt = Convert.ToBase64String(salt),
+                Iv = Convert.ToBase64String(iv),
+                Hmac = Convert.ToBase64String(hmac),
+                Data = Convert.ToBase64String(cipherBytes)
+            };
+
+            string dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            DataContractJsonSerializer envSer = new DataContractJsonSerializer(typeof(EncryptedBackupEnvelope));
+            using (MemoryStream ms = new MemoryStream())
+            using (XmlDictionaryWriter writer = JsonReaderWriterFactory.CreateJsonWriter(ms, Encoding.UTF8, true, true, "  "))
+            {
+                envSer.WriteObject(writer, env);
+                writer.Flush();
+                File.WriteAllBytes(filePath, ms.ToArray());
+            }
+        }
+
+        /// <summary>
+        /// Импортирует зашифрованный бэкап .lrdpbak, проверяя мастер-пароль через HMAC-SHA256,
+        /// и перешифровывает пароли ВМ локальным Windows DPAPI.
+        /// </summary>
+        public static List<VmProfile> ImportEncryptedBackup(string filePath, string masterPassword)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                throw new FileNotFoundException("Backup file not found.", filePath);
+            }
+            if (string.IsNullOrEmpty(masterPassword))
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
+            }
+
+            byte[] raw = File.ReadAllBytes(filePath);
+            EncryptedBackupEnvelope env;
+            DataContractJsonSerializer envSer = new DataContractJsonSerializer(typeof(EncryptedBackupEnvelope));
+            using (MemoryStream ms = new MemoryStream(raw))
+            {
+                env = envSer.ReadObject(ms) as EncryptedBackupEnvelope;
+            }
+            if (env == null || string.IsNullOrEmpty(env.Salt) || string.IsNullOrEmpty(env.Iv)
+                || string.IsNullOrEmpty(env.Hmac) || string.IsNullOrEmpty(env.Data))
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
+            }
+
+            byte[] salt = Convert.FromBase64String(env.Salt);
+            byte[] iv = Convert.FromBase64String(env.Iv);
+            byte[] expectedHmac = Convert.FromBase64String(env.Hmac);
+            byte[] cipherBytes = Convert.FromBase64String(env.Data);
+
+            byte[] encKey;
+            byte[] macKey;
+            DeriveBackupKeys(masterPassword, salt, out encKey, out macKey);
+
+            byte[] actualHmac = ComputeBackupHmac(macKey, salt, iv, cipherBytes);
+            if (!FixedTimeEquals(expectedHmac, actualHmac))
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
+            }
+
+            byte[] plainJson;
+            try
+            {
+                using (AesManaged aes = new AesManaged())
+                {
+                    aes.KeySize = 256;
+                    aes.BlockSize = 128;
+                    aes.Mode = CipherMode.CBC;
+                    aes.Padding = PaddingMode.PKCS7;
+                    aes.Key = encKey;
+                    aes.IV = iv;
+
+                    using (MemoryStream ms = new MemoryStream())
+                    using (CryptoStream cs = new CryptoStream(ms, aes.CreateDecryptor(), CryptoStreamMode.Write))
+                    {
+                        cs.Write(cipherBytes, 0, cipherBytes.Length);
+                        cs.FlushFinalBlock();
+                        plainJson = ms.ToArray();
+                    }
+                }
+            }
+            catch
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
+            }
+
+            BackupPayload payload;
+            DataContractJsonSerializer payloadSer = new DataContractJsonSerializer(typeof(BackupPayload));
+            using (MemoryStream ms = new MemoryStream(plainJson))
+            {
+                payload = payloadSer.ReadObject(ms) as BackupPayload;
+            }
+
+            List<VmProfile> result = new List<VmProfile>();
+            if (payload != null && payload.Profiles != null)
+            {
+                foreach (VmProfile p in payload.Profiles)
+                {
+                    if (p == null) continue;
+                    string plainPass = p.EncryptedPassword ?? "";
+                    p.EncryptedPassword = string.IsNullOrEmpty(plainPass) ? "" : EncryptPassword(plainPass);
+                    p.Normalize();
+                    result.Add(p);
+                }
+            }
+            return result;
+        }
+
+        private static void DeriveBackupKeys(string password, byte[] salt, out byte[] encKey, out byte[] macKey)
+        {
+            using (Rfc2898DeriveBytes kdf = new Rfc2898DeriveBytes(password, salt, 100000))
+            {
+                byte[] all = kdf.GetBytes(64);
+                encKey = new byte[32];
+                macKey = new byte[32];
+                Buffer.BlockCopy(all, 0, encKey, 0, 32);
+                Buffer.BlockCopy(all, 32, macKey, 0, 32);
+            }
+        }
+
+        private static byte[] ComputeBackupHmac(byte[] macKey, byte[] salt, byte[] iv, byte[] cipher)
+        {
+            using (HMACSHA256 hmac = new HMACSHA256(macKey))
+            {
+                byte[] combined = new byte[salt.Length + iv.Length + cipher.Length];
+                Buffer.BlockCopy(salt, 0, combined, 0, salt.Length);
+                Buffer.BlockCopy(iv, 0, combined, salt.Length, iv.Length);
+                Buffer.BlockCopy(cipher, 0, combined, salt.Length + iv.Length, cipher.Length);
+                return hmac.ComputeHash(combined);
+            }
+        }
+
+        private static bool FixedTimeEquals(byte[] a, byte[] b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            int diff = 0;
+            for (int i = 0; i < a.Length; i++)
+            {
+                diff |= a[i] ^ b[i];
+            }
+            return diff == 0;
         }
     }
 }

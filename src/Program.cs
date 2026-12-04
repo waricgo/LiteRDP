@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -31,6 +32,9 @@ namespace LiteRDP
 
         [DllImport("user32.dll")]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
 
         private static Assembly OnResolveAssembly(object sender, ResolveEventArgs args)
         {
@@ -123,6 +127,11 @@ namespace LiteRDP
                     return RunSelfTest(outPath);
                 }
 
+                if (string.Equals(args[0], "--capture-screenshots", StringComparison.OrdinalIgnoreCase) && args.Length > 1)
+                {
+                    return CaptureDemoScreenshots(args[1]);
+                }
+
                 if (string.Equals(args[0], "--connect", StringComparison.OrdinalIgnoreCase) && args.Length > 1)
                 {
                     Application.Run(LiteRdpAppContext.CreateForProfileId(args[1]));
@@ -211,6 +220,8 @@ namespace LiteRDP
                     StorageService testStorage = new StorageService(tmpJson);
                     AppConfig cfg = new AppConfig();
                     cfg.Language = "ja";
+                    cfg.Theme = "Dark";
+                    cfg.ShowGroups = true;
                     VmProfile prof = new VmProfile
                     {
                         Name = "Test-VM",
@@ -220,9 +231,12 @@ namespace LiteRDP
                         RemoteWidth = 1920,
                         RemoteHeight = 1080,
                         SmartSizing = true,
+                        UseMultimon = true,
                         WindowWidth = 960,
                         WindowHeight = 540,
                         LockWindowSize = true,
+                        Borderless = true,
+                        WindowOpacity = 85,
                         RedirectClipboard = true,
                         RedirectMicrophone = true,
                         DriveMode = ResourceRedirectMode.Selected,
@@ -239,14 +253,46 @@ namespace LiteRDP
                     AppConfig reloaded = testStorage.Load();
                     if (reloaded.Profiles.Count != 1) throw new InvalidOperationException("Profile reload count mismatch.");
                     if (reloaded.Language != "ja") throw new InvalidOperationException("AppConfig.Language round-trip mismatch: " + reloaded.Language);
+                    if (reloaded.Theme != "Dark" || !reloaded.ShowGroups) throw new InvalidOperationException("AppConfig.Theme/ShowGroups round-trip mismatch.");
                     VmProfile rProf = reloaded.Profiles[0];
                     string decrypted = StorageService.DecryptPassword(rProf.EncryptedPassword);
                     if (decrypted != "P@ssw0rd_Тест!") throw new InvalidOperationException("DPAPI round-trip mismatch.");
-                    if (rProf.RemoteWidth != 1920 || rProf.RemoteHeight != 1080 || !rProf.SmartSizing || !rProf.LockWindowSize)
+                    if (rProf.RemoteWidth != 1920 || rProf.RemoteHeight != 1080 || !rProf.SmartSizing || !rProf.LockWindowSize
+                        || !rProf.UseMultimon || !rProf.Borderless || rProf.WindowOpacity != 85)
                     {
-                        throw new InvalidOperationException("Profile display/lock flags mismatch.");
+                        throw new InvalidOperationException("Profile display/lock/borderless/multimon flags mismatch.");
                     }
                     log.AppendLine("DPAPI + JSON Round-Trip OK");
+
+                    // 3b. Проверка зашифрованного бэкапа (.lrdpbak) с мастер-паролем (AES-256 + HMAC-SHA256).
+                    string tmpBak = Path.Combine(Path.GetTempPath(), "literdp_bak_" + Guid.NewGuid().ToString("N") + ".lrdpbak");
+                    try
+                    {
+                        StorageService.ExportEncryptedBackup(tmpBak, cfg, "MasterSecret#2026");
+                        List<VmProfile> importedBak = StorageService.ImportEncryptedBackup(tmpBak, "MasterSecret#2026");
+                        if (importedBak.Count != 1 || StorageService.DecryptPassword(importedBak[0].EncryptedPassword) != "P@ssw0rd_Тест!")
+                        {
+                            throw new InvalidOperationException("Encrypted backup round-trip password/profile mismatch.");
+                        }
+                        bool wrongRejected = false;
+                        try
+                        {
+                            StorageService.ImportEncryptedBackup(tmpBak, "WrongPassword");
+                        }
+                        catch
+                        {
+                            wrongRejected = true;
+                        }
+                        if (!wrongRejected)
+                        {
+                            throw new InvalidOperationException("Encrypted backup accepted wrong master password!");
+                        }
+                        log.AppendLine("Encrypted Backup (.lrdpbak) AES-256 + HMAC OK");
+                    }
+                    finally
+                    {
+                        if (File.Exists(tmpBak)) File.Delete(tmpBak);
+                    }
 
                     string tmpLrdpLocal = Path.Combine(Path.GetTempPath(), "literdp_local_" + Guid.NewGuid().ToString("N") + ".lrdp");
                     string tmpLrdpPort = Path.Combine(Path.GetTempPath(), "literdp_port_" + Guid.NewGuid().ToString("N") + ".lrdp");
@@ -300,6 +346,12 @@ namespace LiteRDP
                     {
                         throw new InvalidOperationException("WaitForTcpPort failed on open loopback listener.");
                     }
+                    ReachabilityResult reach = ReachabilityService.ProbeSingle("127.0.0.1", probePort, 1000);
+                    if (!reach.IsOnline || reach.LatencyMs < 1)
+                    {
+                        throw new InvalidOperationException("ReachabilityService.ProbeSingle failed on open loopback listener.");
+                    }
+                    log.AppendLine("ReachabilityService OK: Online=True, LatencyMs=" + reach.LatencyMs);
                 }
                 finally
                 {
@@ -336,6 +388,7 @@ namespace LiteRDP
                 {
                     LiteRdpAppContext ctx = new LiteRdpAppContext(new StorageService(tmpCtxJson), false);
                     MainForm mgr = ctx.ShowMainForm();
+                    mgr.SuppressAutoPing = true;
                     mgr.Opacity = 0;
                     mgr.ShowInTaskbar = false;
 
@@ -413,10 +466,35 @@ namespace LiteRDP
                         throw new InvalidOperationException("Expected HTBOTTOMRIGHT (17) when unlocked, got " + hitUnlocked);
                     }
 
-                    log.AppendLine(string.Format("SessionForm Lock/Resize OK: Client={0}x{1}, LockedHit={2}, UnlockedHit={3}",
+                    sf.ApplyBorderlessMode(true);
+                    if (sf.FormBorderStyle != FormBorderStyle.None)
+                    {
+                        throw new InvalidOperationException("ApplyBorderlessMode(true) did not set FormBorderStyle.None.");
+                    }
+                    sf.SetWindowOpacity(85);
+                    if (Math.Abs(sf.Opacity - 0.85) > 0.02)
+                    {
+                        throw new InvalidOperationException("SetWindowOpacity(85) did not apply Opacity.");
+                    }
+
+                    log.AppendLine(string.Format("SessionForm Lock/Resize/Borderless/Opacity OK: Client={0}x{1}, LockedHit={2}, UnlockedHit={3}",
                         sf.ClientSize.Width, sf.ClientSize.Height, hitLocked, hitUnlocked));
                     sf.Close();
                 }
+
+                // 5b. Проверка ThemeService и UpdateService.CompareVersions.
+                ThemeService.SetTheme("Dark");
+                if (!ThemeService.IsDark) throw new InvalidOperationException("ThemeService Dark mode failed.");
+                ThemeService.SetTheme("Light");
+                if (ThemeService.IsDark) throw new InvalidOperationException("ThemeService Light mode failed.");
+                ThemeService.SetTheme("System");
+                if (UpdateService.CompareVersions("1.2.0", "v1.2.1") <= 0
+                    || UpdateService.CompareVersions("1.2.0", "v1.2.0") != 0
+                    || UpdateService.CompareVersions("1.2.0", "v1.1.9") >= 0)
+                {
+                    throw new InvalidOperationException("UpdateService.CompareVersions mismatch.");
+                }
+                log.AppendLine("ThemeService + UpdateService.CompareVersions OK");
 
                 // 6. Проверка локализации (20 языков, полнота ключей, живое переключение).
                 IList<LanguageItem> supportedLangs = Loc.GetSupportedLanguages();
@@ -482,6 +560,206 @@ namespace LiteRDP
             }
 
             return passed ? 0 : 1;
+        }
+
+        private static int CaptureDemoScreenshots(string outDir)
+        {
+            try
+            {
+                Directory.CreateDirectory(outDir);
+                string tmpJson = Path.Combine(Path.GetTempPath(), "literdp_demo_" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    StorageService demoStorage = new StorageService(tmpJson);
+                    AppConfig demoCfg = new AppConfig
+                    {
+                        MainWindowWidth = 1120,
+                        MainWindowHeight = 520,
+                        Language = "en",
+                        Theme = "Dark",
+                        ShowGroups = true
+                    };
+
+                    VmProfile vm1 = new VmProfile
+                    {
+                        Name = "Win11-Work",
+                        Group = "Work",
+                        Host = "192.168.10.21",
+                        Username = "dev",
+                        RemoteWidth = 1920,
+                        RemoteHeight = 1080,
+                        SmartSizing = true,
+                        WindowWidth = 960,
+                        WindowHeight = 540,
+                        LockWindowSize = true,
+                        RedirectClipboard = true,
+                        RedirectMicrophone = true,
+                        RedirectDynamicDrives = true,
+                        Hypervisor = HypervisorType.HyperV,
+                        HyperVAutoStart = true,
+                        HyperVAutoDetectIp = true,
+                        HyperVVmName = "Win11-Work"
+                    };
+                    VmProfile vm2 = new VmProfile
+                    {
+                        Name = "Prod-App-01",
+                        Group = "Work",
+                        Host = "192.168.10.22",
+                        Username = "admin",
+                        RemoteWidth = 1920,
+                        RemoteHeight = 1080,
+                        SmartSizing = true,
+                        WindowWidth = 640,
+                        WindowHeight = 360,
+                        UseMultimon = true,
+                        RedirectClipboard = true,
+                        AudioMode = 0,
+                        RedirectMicrophone = false
+                    };
+                    VmProfile vm3 = new VmProfile
+                    {
+                        Name = "Build-Server",
+                        Group = "Work",
+                        Host = "192.168.10.23",
+                        Username = "builder",
+                        RemoteWidth = 2560,
+                        RemoteHeight = 1440,
+                        SmartSizing = true,
+                        WindowWidth = 480,
+                        WindowHeight = 270,
+                        LockWindowSize = true,
+                        DriveMode = ResourceRedirectMode.Selected,
+                        SelectedDrives = new List<string> { "D:" },
+                        RedirectDynamicDrives = true
+                    };
+                    VmProfile vm4 = new VmProfile
+                    {
+                        Name = "Lab-Ubuntu",
+                        Group = "Lab",
+                        Host = "192.168.10.31",
+                        Username = "user",
+                        RemoteWidth = 1920,
+                        RemoteHeight = 1080,
+                        SmartSizing = true,
+                        WindowWidth = 800,
+                        WindowHeight = 450,
+                        Hypervisor = HypervisorType.VirtualBox,
+                        HyperVAutoStart = true,
+                        HyperVVmName = "Lab-Ubuntu"
+                    };
+                    VmProfile vm5 = new VmProfile
+                    {
+                        Name = "Test-SQL",
+                        Group = "Lab",
+                        Host = "192.168.10.32",
+                        Username = "sa_admin",
+                        RemoteWidth = 1920,
+                        RemoteHeight = 1080,
+                        SmartSizing = true,
+                        WindowWidth = 1280,
+                        WindowHeight = 720,
+                        Borderless = true
+                    };
+                    demoCfg.Profiles.AddRange(new VmProfile[] { vm1, vm2, vm3, vm4, vm5 });
+                    demoStorage.Save(demoCfg);
+
+                    Dictionary<string, ReachabilityResult> demoReach = new Dictionary<string, ReachabilityResult>();
+                    demoReach[vm1.Id] = new ReachabilityResult { IsOnline = true, LatencyMs = 2, Checked = true };
+                    demoReach[vm2.Id] = new ReachabilityResult { IsOnline = true, LatencyMs = 4, Checked = true };
+                    demoReach[vm3.Id] = new ReachabilityResult { IsOnline = true, LatencyMs = 1, Checked = true };
+                    demoReach[vm4.Id] = new ReachabilityResult { IsOnline = true, LatencyMs = 6, Checked = true };
+                    demoReach[vm5.Id] = new ReachabilityResult { IsOnline = false, LatencyMs = -1, Checked = true };
+
+                    HashSet<string> demoOpen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    demoOpen.Add(vm1.Id);
+
+                    Loc.SetLanguage("en");
+                    ThemeService.SetTheme("Dark");
+
+                    LiteRdpAppContext ctx = new LiteRdpAppContext(demoStorage, false);
+                    MainForm mgr = new MainForm(ctx);
+                    mgr.SuppressAutoPing = true;
+                    mgr.StartPosition = FormStartPosition.Manual;
+                    mgr.Location = new Point(60, 40);
+                    mgr.ClientSize = new Size(1120, 500);
+                    mgr.InjectDemoReachability(demoReach, demoOpen);
+                    mgr.Show();
+                    mgr.Refresh();
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(250);
+                    Application.DoEvents();
+
+                    SaveWindowPng(mgr, Path.Combine(outDir, "main-dark.png"));
+
+                    // Switch to Light + Russian for second screenshot
+                    Loc.SetLanguage("ru");
+                    ThemeService.SetTheme("Light");
+                    mgr.ApplyLocalization();
+                    mgr.ApplyTheme();
+                    mgr.Refresh();
+                    Application.DoEvents();
+                    System.Threading.Thread.Sleep(200);
+                    Application.DoEvents();
+
+                    SaveWindowPng(mgr, Path.Combine(outDir, "main-light-ru.png"));
+                    mgr.Close();
+                    mgr.Dispose();
+
+                    // Settings dialog in Dark Mode (English, Display & Window tab)
+                    Loc.SetLanguage("en");
+                    ThemeService.SetTheme("Dark");
+                    using (ProfileEditorForm ed = new ProfileEditorForm(vm1))
+                    {
+                        ed.StartPosition = FormStartPosition.Manual;
+                        ed.Location = new Point(80, 40);
+                        ed.SelectTab(1);
+                        ed.Show();
+                        ed.Refresh();
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(250);
+                        Application.DoEvents();
+
+                        SaveWindowPng(ed, Path.Combine(outDir, "settings-dark.png"));
+                        ed.Close();
+                    }
+                }
+                finally
+                {
+                    if (File.Exists(tmpJson)) File.Delete(tmpJson);
+                }
+                return 0;
+            }
+            catch
+            {
+                return 1;
+            }
+        }
+
+        private static void SaveWindowPng(Form form, string path)
+        {
+            int w = form.Width;
+            int h = form.Height;
+            using (Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+            {
+                bool ok = false;
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    IntPtr hdc = g.GetHdc();
+                    try
+                    {
+                        ok = PrintWindow(form.Handle, hdc, 2); // PW_RENDERFULLCONTENT
+                    }
+                    finally
+                    {
+                        g.ReleaseHdc(hdc);
+                    }
+                }
+                if (!ok)
+                {
+                    form.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
+                }
+                bmp.Save(path, ImageFormat.Png);
+            }
         }
 
         private static IntPtr MakeLParam(int x, int y)

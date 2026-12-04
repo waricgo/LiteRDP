@@ -56,6 +56,7 @@ namespace LiteRDP
             _storage = storage;
             _config = _storage.Load();
             Loc.SetLanguage(_config.Language);
+            ThemeService.SetTheme(_config.Theme);
             _useTray = useTray;
             if (_useTray)
             {
@@ -203,6 +204,7 @@ namespace LiteRDP
             ToolStripMenuItem exitItem = new ToolStripMenuItem(Loc.T("tray.exit"));
             exitItem.Click += delegate { ExitAll(); };
             _trayMenu.Items.Add(exitItem);
+            ThemeService.ApplyToContextMenu(_trayMenu);
         }
 
         public MainForm ShowMainForm()

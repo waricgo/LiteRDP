@@ -12,7 +12,8 @@ using LiteRDP.Services;
 namespace LiteRDP.Forms
 {
     /// <summary>
-    /// Компактный менеджер виртуальных машин: список, поиск, экспорт/импорт .lrdp и .rdp, раскладка окон плиткой.
+    /// Компактный менеджер виртуальных машин: список с группировкой, живой пинг, тёмная/светлая тема,
+    /// 20 языков, зашифрованный бэкап (.lrdpbak), проверка обновлений, экспорт/импорт .lrdp и .rdp.
     /// </summary>
     public sealed class MainForm : Form
     {
@@ -20,11 +21,24 @@ namespace LiteRDP.Forms
         private readonly StorageService _storage;
         private readonly AppConfig _config;
 
+        private Panel _topBar;
+        private Panel _filterBar;
+        private Panel _hintBar;
         private TextBox _txtSearch;
-        private Label _lblSearchCaption;
+        private ComboBox _cmbGroupFilter;
+        private Button _btnOpenGroup;
+        private CheckBox _chkGroupView;
+        private Button _btnPing;
+        private Button _btnBackup;
+        private Button _btnUpdates;
+        private ComboBox _cmbTheme;
+        private Label _lblThemeCaption;
         private ComboBox _cmbLanguage;
         private Label _lblLangCaption;
         private bool _suppressLangChange;
+        private bool _suppressThemeChange;
+        private bool _suppressGroupChange;
+
         private ListView _listView;
         private Button _btnConnect;
         private Button _btnAdd;
@@ -49,6 +63,19 @@ namespace LiteRDP.Forms
         private ToolStripStatusLabel _lblStatus;
         private ToolStripStatusLabel _lblRam;
         private Timer _ramTimer;
+        private Timer _autoPingTimer;
+
+        private readonly Dictionary<string, ReachabilityResult> _reachability =
+            new Dictionary<string, ReachabilityResult>(StringComparer.OrdinalIgnoreCase);
+        private HashSet<string> _demoOpenIds;
+        private bool _isProbing;
+        private bool _suppressAutoPing;
+
+        public bool SuppressAutoPing
+        {
+            get { return _suppressAutoPing; }
+            set { _suppressAutoPing = value; }
+        }
 
         public MainForm(LiteRdpAppContext context)
         {
@@ -58,6 +85,80 @@ namespace LiteRDP.Forms
             _config = context.Config;
             InitializeUi();
             ApplyLocalization();
+            ApplyTheme();
+            ThemeService.ThemeChanged += OnThemeChanged;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            if (!_suppressAutoPing && _config.Profiles.Count > 0)
+            {
+                _autoPingTimer = new Timer { Interval = 250 };
+                _autoPingTimer.Tick += delegate
+                {
+                    if (_autoPingTimer != null)
+                    {
+                        _autoPingTimer.Stop();
+                        _autoPingTimer.Dispose();
+                        _autoPingTimer = null;
+                    }
+                    RunReachabilityScan();
+                };
+                _autoPingTimer.Start();
+            }
+        }
+
+        public void InjectDemoReachability(Dictionary<string, ReachabilityResult> demoMap, HashSet<string> demoOpenIds)
+        {
+            _suppressAutoPing = true;
+            _reachability.Clear();
+            if (demoMap != null)
+            {
+                foreach (KeyValuePair<string, ReachabilityResult> kv in demoMap)
+                {
+                    _reachability[kv.Key] = kv.Value;
+                }
+            }
+            _demoOpenIds = demoOpenIds;
+            RefreshProfilesView();
+            if (_listView.Items.Count > 0)
+            {
+                _listView.Items[0].Selected = true;
+            }
+        }
+
+        public void SyncLanguageDropdown()
+        {
+            if (_cmbLanguage == null) return;
+            _suppressLangChange = true;
+            for (int i = 0; i < _cmbLanguage.Items.Count; i++)
+            {
+                LanguageItem li = _cmbLanguage.Items[i] as LanguageItem;
+                if (li != null && string.Equals(li.Code, Loc.CurrentCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    _cmbLanguage.SelectedIndex = i;
+                    break;
+                }
+            }
+            _suppressLangChange = false;
+        }
+
+        public void SyncThemeDropdown()
+        {
+            if (_cmbTheme == null) return;
+            _suppressThemeChange = true;
+            string mode = ThemeService.CurrentMode;
+            if (string.Equals(mode, "Light", StringComparison.OrdinalIgnoreCase)) _cmbTheme.SelectedIndex = 1;
+            else if (string.Equals(mode, "Dark", StringComparison.OrdinalIgnoreCase)) _cmbTheme.SelectedIndex = 2;
+            else _cmbTheme.SelectedIndex = 0;
+            _suppressThemeChange = false;
         }
 
         private void InitializeUi()
@@ -66,12 +167,11 @@ namespace LiteRDP.Forms
             Icon = Program.GetAppIcon();
             Font = new Font("Segoe UI", 9.5f);
             AutoScaleMode = AutoScaleMode.Font;
-            MinimumSize = new Size(1060, 460);
+            MinimumSize = new Size(1060, 480);
             ClientSize = new Size(
                 Math.Max(1100, _config.MainWindowWidth),
-                Math.Max(480, _config.MainWindowHeight));
+                Math.Max(520, _config.MainWindowHeight));
             StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.FromArgb(245, 247, 250);
             AllowDrop = true;
 
             _toolTip = new ToolTip
@@ -85,12 +185,12 @@ namespace LiteRDP.Forms
             DragEnter += OnFilesDragEnter;
             DragDrop += OnFilesDragDrop;
 
-            Panel topBar = new Panel
+            // === Row 1: Primary toolbar + Theme + Language ===
+            _topBar = new Panel
             {
                 Dock = DockStyle.Top,
                 Height = 64,
-                Padding = new Padding(10, 8, 10, 4),
-                BackColor = Color.White
+                Padding = new Padding(10, 8, 10, 4)
             };
 
             FlowLayoutPanel buttonsFlow = new FlowLayoutPanel
@@ -101,14 +201,14 @@ namespace LiteRDP.Forms
                 FlowDirection = FlowDirection.LeftToRight
             };
 
-            _btnConnect = AddToolbarAction(buttonsFlow, "btn.connect", "btn.connect.cap", Color.FromArgb(25, 118, 210), Color.White, 110, "btn.connect.hint", out _lblConnectCap);
-            _btnAdd = AddToolbarAction(buttonsFlow, "btn.add", "btn.add.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 92, "btn.add.hint", out _lblAddCap);
-            _btnEdit = AddToolbarAction(buttonsFlow, "btn.edit", "btn.edit.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 84, "btn.edit.hint", out _lblEditCap);
-            _btnDuplicate = AddToolbarAction(buttonsFlow, "btn.copy", "btn.copy.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 72, "btn.copy.hint", out _lblDuplicateCap);
-            _btnDelete = AddToolbarAction(buttonsFlow, "btn.delete", "btn.delete.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(180, 40, 40), 76, "btn.delete.hint", out _lblDeleteCap);
-            _btnSaveLrdp = AddToolbarAction(buttonsFlow, "btn.lrdp", "btn.lrdp.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 116, "btn.lrdp.hint", out _lblSaveLrdpCap);
-            _btnImport = AddToolbarAction(buttonsFlow, "btn.import", "btn.import.cap", Color.FromArgb(236, 240, 245), Color.FromArgb(30, 35, 42), 78, "btn.import.hint", out _lblImportCap);
-            _btnTileWindows = AddToolbarAction(buttonsFlow, "btn.tile", "btn.tile.cap", Color.FromArgb(230, 242, 255), Color.FromArgb(13, 71, 161), 108, "btn.tile.hint", out _lblTileCap);
+            _btnConnect = AddToolbarAction(buttonsFlow, "btn.connect", "btn.connect.cap", 110, "btn.connect.hint", out _lblConnectCap);
+            _btnAdd = AddToolbarAction(buttonsFlow, "btn.add", "btn.add.cap", 90, "btn.add.hint", out _lblAddCap);
+            _btnEdit = AddToolbarAction(buttonsFlow, "btn.edit", "btn.edit.cap", 82, "btn.edit.hint", out _lblEditCap);
+            _btnDuplicate = AddToolbarAction(buttonsFlow, "btn.copy", "btn.copy.cap", 72, "btn.copy.hint", out _lblDuplicateCap);
+            _btnDelete = AddToolbarAction(buttonsFlow, "btn.delete", "btn.delete.cap", 76, "btn.delete.hint", out _lblDeleteCap);
+            _btnSaveLrdp = AddToolbarAction(buttonsFlow, "btn.lrdp", "btn.lrdp.cap", 112, "btn.lrdp.hint", out _lblSaveLrdpCap);
+            _btnImport = AddToolbarAction(buttonsFlow, "btn.import", "btn.import.cap", 78, "btn.import.hint", out _lblImportCap);
+            _btnTileWindows = AddToolbarAction(buttonsFlow, "btn.tile", "btn.tile.cap", 104, "btn.tile.hint", out _lblTileCap);
 
             _btnConnect.Click += delegate { ConnectSelected(); };
             _btnAdd.Click += delegate { AddProfile(); };
@@ -119,35 +219,34 @@ namespace LiteRDP.Forms
             _btnImport.Click += delegate { ImportFile(); };
             _btnTileWindows.Click += delegate { _context.TileOpenWindows(Screen.FromControl(this)); };
 
-            Panel searchHost = new Panel
+            Panel themeHost = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 172,
-                Padding = new Padding(8, 3, 0, 2)
+                Width = 104,
+                Padding = new Padding(6, 3, 0, 2)
             };
-            _txtSearch = new TextBox
+            _cmbTheme = new ComboBox
             {
-                Dock = DockStyle.Top
+                Dock = DockStyle.Top,
+                DropDownStyle = ComboBoxStyle.DropDownList
             };
-            _txtSearch.TextChanged += delegate { RefreshProfilesView(); };
-            _txtSearch.HandleCreated += delegate { UpdateSearchPlaceholder(); };
-            BindHintEvents(_txtSearch, "main.search.hint");
-            _lblSearchCaption = new Label
+            _cmbTheme.SelectedIndexChanged += OnThemeSelected;
+            BindHintEvents(_cmbTheme, "theme.hint");
+            _lblThemeCaption = new Label
             {
                 Dock = DockStyle.Top,
                 Height = 18,
-                Text = Loc.T("main.search.cap"),
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 7.8f),
-                ForeColor = Color.FromArgb(100, 112, 128)
+                Font = new Font("Segoe UI", 7.8f)
             };
-            searchHost.Controls.Add(_lblSearchCaption);
-            searchHost.Controls.Add(_txtSearch);
+            BindHintEvents(_lblThemeCaption, "theme.hint");
+            themeHost.Controls.Add(_lblThemeCaption);
+            themeHost.Controls.Add(_cmbTheme);
 
             Panel langHost = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 128,
+                Width = 124,
                 Padding = new Padding(8, 3, 0, 2)
             };
             _cmbLanguage = new ComboBox
@@ -157,17 +256,12 @@ namespace LiteRDP.Forms
             };
             _suppressLangChange = true;
             IList<LanguageItem> langs = Loc.GetSupportedLanguages();
-            int selLangIdx = 0;
             for (int i = 0; i < langs.Count; i++)
             {
                 _cmbLanguage.Items.Add(langs[i]);
-                if (string.Equals(langs[i].Code, Loc.CurrentCode, StringComparison.OrdinalIgnoreCase))
-                {
-                    selLangIdx = i;
-                }
             }
-            if (_cmbLanguage.Items.Count > 0) _cmbLanguage.SelectedIndex = selLangIdx;
             _suppressLangChange = false;
+            SyncLanguageDropdown();
             _cmbLanguage.SelectedIndexChanged += OnLanguageSelected;
             BindHintEvents(_cmbLanguage, "main.lang.hint");
 
@@ -175,36 +269,146 @@ namespace LiteRDP.Forms
             {
                 Dock = DockStyle.Top,
                 Height = 18,
-                Text = Loc.T("main.lang.cap"),
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 7.8f),
-                ForeColor = Color.FromArgb(100, 112, 128)
+                Font = new Font("Segoe UI", 7.8f)
             };
             BindHintEvents(_lblLangCaption, "main.lang.hint");
             langHost.Controls.Add(_lblLangCaption);
             langHost.Controls.Add(_cmbLanguage);
 
-            topBar.Controls.Add(buttonsFlow);
-            topBar.Controls.Add(searchHost);
-            topBar.Controls.Add(langHost);
+            _topBar.Controls.Add(buttonsFlow);
+            _topBar.Controls.Add(themeHost);
+            _topBar.Controls.Add(langHost);
 
-            Panel hintBar = new Panel
+            // === Row 2: Filter bar (Group filter + Open Group + Group view + Search | Ping + Backup + Updates) ===
+            _filterBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 26,
-                BackColor = Color.FromArgb(237, 243, 252)
+                Height = 36,
+                Padding = new Padding(10, 5, 10, 5)
+            };
+
+            FlowLayoutPanel leftFilters = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight
+            };
+
+            _cmbGroupFilter = new ComboBox
+            {
+                Width = 148,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+            _cmbGroupFilter.SelectedIndexChanged += delegate
+            {
+                if (!_suppressGroupChange) RefreshProfilesView();
+            };
+
+            _btnOpenGroup = new Button
+            {
+                Width = 152,
+                Height = 25,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 10, 0)
+            };
+            _btnOpenGroup.Click += delegate { OpenCurrentGroup(); };
+            BindHintEvents(_btnOpenGroup, "main.btn_open_group.hint");
+
+            _chkGroupView = new CheckBox
+            {
+                AutoSize = true,
+                Checked = _config.ShowGroups,
+                Margin = new Padding(0, 3, 12, 0)
+            };
+            _chkGroupView.CheckedChanged += delegate
+            {
+                _config.ShowGroups = _chkGroupView.Checked;
+                try { _storage.Save(_config); } catch { }
+                RefreshProfilesView();
+            };
+
+            _txtSearch = new TextBox
+            {
+                Width = 195,
+                Margin = new Padding(0, 1, 0, 0)
+            };
+            _txtSearch.TextChanged += delegate { RefreshProfilesView(); };
+            _txtSearch.HandleCreated += delegate { UpdateSearchPlaceholder(); };
+            BindHintEvents(_txtSearch, "main.search.hint");
+
+            leftFilters.Controls.Add(_cmbGroupFilter);
+            leftFilters.Controls.Add(_btnOpenGroup);
+            leftFilters.Controls.Add(_chkGroupView);
+            leftFilters.Controls.Add(_txtSearch);
+
+            FlowLayoutPanel rightTools = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                WrapContents = false,
+                FlowDirection = FlowDirection.LeftToRight
+            };
+
+            _btnPing = new Button
+            {
+                Width = 84,
+                Height = 25,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 6, 0)
+            };
+            _btnPing.Click += delegate { RunReachabilityScan(); };
+            BindHintEvents(_btnPing, "main.btn_ping.hint");
+
+            _btnBackup = new Button
+            {
+                Width = 92,
+                Height = 25,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 6, 0)
+            };
+            _btnBackup.Click += OnBackupButtonClick;
+            BindHintEvents(_btnBackup, "main.btn_backup.hint");
+
+            _btnUpdates = new Button
+            {
+                Width = 104,
+                Height = 25,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 0, 0)
+            };
+            _btnUpdates.Click += OnCheckUpdatesClick;
+            BindHintEvents(_btnUpdates, "main.btn_updates.hint");
+
+            rightTools.Controls.Add(_btnPing);
+            rightTools.Controls.Add(_btnBackup);
+            rightTools.Controls.Add(_btnUpdates);
+
+            _filterBar.Controls.Add(leftFilters);
+            _filterBar.Controls.Add(rightTools);
+
+            // === Row 3: Hint bar ===
+            _hintBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 24
             };
             _lblActionHint = new Label
             {
                 Dock = DockStyle.Fill,
-                Text = Loc.T("main.default_hint"),
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(12, 0, 12, 0),
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(40, 62, 95)
+                Font = new Font("Segoe UI", 8.5f)
             };
-            hintBar.Controls.Add(_lblActionHint);
+            _hintBar.Controls.Add(_lblActionHint);
 
+            // === ListView ===
             _listView = new ListView
             {
                 Dock = DockStyle.Fill,
@@ -213,37 +417,35 @@ namespace LiteRDP.Forms
                 GridLines = true,
                 MultiSelect = true,
                 HideSelection = false,
-                BorderStyle = BorderStyle.None,
-                BackColor = Color.White
+                BorderStyle = BorderStyle.None
             };
             EnableDoubleBuffering(_listView);
 
-            _listView.Columns.Add(Loc.T("col.name"), 160);
-            _listView.Columns.Add(Loc.T("col.group"), 95);
+            _listView.Columns.Add(Loc.T("col.name"), 165);
+            _listView.Columns.Add(Loc.T("col.group"), 90);
             _listView.Columns.Add(Loc.T("col.address"), 145);
             _listView.Columns.Add(Loc.T("col.login"), 115);
-            _listView.Columns.Add(Loc.T("col.vm_screen"), 95);
+            _listView.Columns.Add(Loc.T("col.vm_screen"), 100);
             _listView.Columns.Add(Loc.T("col.window"), 105);
             _listView.Columns.Add(Loc.T("col.resources"), 175);
-            _listView.Columns.Add(Loc.T("col.status"), 85);
+            _listView.Columns.Add(Loc.T("col.status"), 115);
 
             _listView.DoubleClick += delegate { ConnectSelected(); };
             _listView.SelectedIndexChanged += delegate { UpdateButtonsState(); };
             _listView.KeyDown += OnListKeyDown;
             _listView.ContextMenuStrip = BuildContextMenu();
 
-            _statusStrip = new StatusStrip
-            {
-                BackColor = Color.FromArgb(238, 242, 247)
-            };
+            // === StatusStrip ===
+            _statusStrip = new StatusStrip();
             _lblStatus = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
             _lblRam = new ToolStripStatusLabel { TextAlign = ContentAlignment.MiddleRight };
             _statusStrip.Items.Add(_lblStatus);
             _statusStrip.Items.Add(_lblRam);
 
             Controls.Add(_listView);
-            Controls.Add(hintBar);
-            Controls.Add(topBar);
+            Controls.Add(_hintBar);
+            Controls.Add(_filterBar);
+            Controls.Add(_topBar);
             Controls.Add(_statusStrip);
 
             _ramTimer = new Timer { Interval = 2500 };
@@ -252,6 +454,32 @@ namespace LiteRDP.Forms
 
             FormClosing += OnMainClosing;
             UpdateButtonsState();
+        }
+
+        private void OnThemeChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(ApplyTheme)); } catch { }
+            }
+            else
+            {
+                ApplyTheme();
+            }
+        }
+
+        private void OnThemeSelected(object sender, EventArgs e)
+        {
+            if (_suppressThemeChange) return;
+            string mode = "System";
+            if (_cmbTheme.SelectedIndex == 1) mode = "Light";
+            else if (_cmbTheme.SelectedIndex == 2) mode = "Dark";
+
+            _config.Theme = mode;
+            try { _storage.Save(_config); } catch { }
+            ThemeService.SetTheme(mode);
+            ApplyTheme();
         }
 
         private void OnLanguageSelected(object sender, EventArgs e)
@@ -270,6 +498,79 @@ namespace LiteRDP.Forms
             {
             }
             ApplyLocalization();
+        }
+
+        public void ApplyTheme()
+        {
+            if (IsDisposed) return;
+            ThemePalette p = ThemeService.Palette;
+
+            BackColor = p.WindowBg;
+            ForeColor = p.TextPrimary;
+            if (IsHandleCreated)
+            {
+                ThemeService.ApplyDarkTitleBar(Handle, p.IsDark);
+            }
+
+            _topBar.BackColor = p.ToolbarBg;
+            _filterBar.BackColor = p.FilterBarBg;
+            _hintBar.BackColor = p.HintBg;
+            _lblActionHint.ForeColor = p.HintFg;
+
+            StyleButton(_btnConnect, p.PrimaryBg, p.PrimaryFg, p.PrimaryBg, 0);
+            StyleButton(_btnAdd, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnEdit, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnDuplicate, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnDelete, p.ButtonBg, p.DangerFg, p.ButtonBorder, 1);
+            StyleButton(_btnSaveLrdp, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnImport, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnTileWindows, p.TileBg, p.TileFg, p.ButtonBorder, 1);
+
+            StyleButton(_btnOpenGroup, p.TileBg, p.TileFg, p.ButtonBorder, 1);
+            StyleButton(_btnPing, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnBackup, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+            StyleButton(_btnUpdates, p.ButtonBg, p.ButtonFg, p.ButtonBorder, 1);
+
+            Label[] caps = new Label[]
+            {
+                _lblConnectCap, _lblAddCap, _lblEditCap, _lblDuplicateCap,
+                _lblDeleteCap, _lblSaveLrdpCap, _lblImportCap, _lblTileCap,
+                _lblThemeCaption, _lblLangCaption
+            };
+            foreach (Label lbl in caps)
+            {
+                if (lbl != null) lbl.ForeColor = p.TextMuted;
+            }
+
+            _chkGroupView.ForeColor = p.TextPrimary;
+            _txtSearch.BackColor = p.InputBg;
+            _txtSearch.ForeColor = p.InputFg;
+            _cmbGroupFilter.BackColor = p.InputBg;
+            _cmbGroupFilter.ForeColor = p.InputFg;
+            _cmbTheme.BackColor = p.InputBg;
+            _cmbTheme.ForeColor = p.InputFg;
+            _cmbLanguage.BackColor = p.InputBg;
+            _cmbLanguage.ForeColor = p.InputFg;
+
+            _listView.BackColor = p.ListBg;
+            _listView.ForeColor = p.ListFg;
+
+            ThemeService.ApplyToStatusStrip(_statusStrip);
+            if (_listView.ContextMenuStrip != null)
+            {
+                ThemeService.ApplyToContextMenu(_listView.ContextMenuStrip);
+            }
+
+            RefreshProfilesView();
+        }
+
+        private static void StyleButton(Button btn, Color bg, Color fg, Color border, int borderSize)
+        {
+            if (btn == null) return;
+            btn.BackColor = bg;
+            btn.ForeColor = fg;
+            btn.FlatAppearance.BorderColor = border;
+            btn.FlatAppearance.BorderSize = borderSize;
         }
 
         public void ApplyLocalization()
@@ -295,8 +596,24 @@ namespace LiteRDP.Forms
             _btnTileWindows.Text = Loc.T("btn.tile");
             _lblTileCap.Text = Loc.T("btn.tile.cap");
 
-            _lblSearchCaption.Text = Loc.T("main.search.cap");
+            _lblThemeCaption.Text = Loc.T("theme.cap");
+            _suppressThemeChange = true;
+            _cmbTheme.Items.Clear();
+            _cmbTheme.Items.Add(Loc.T("theme.system"));
+            _cmbTheme.Items.Add(Loc.T("theme.light"));
+            _cmbTheme.Items.Add(Loc.T("theme.dark"));
+            _suppressThemeChange = false;
+            SyncThemeDropdown();
+
             _lblLangCaption.Text = Loc.T("main.lang.cap");
+            SyncLanguageDropdown();
+
+            _btnOpenGroup.Text = Loc.T("main.btn_open_group");
+            _chkGroupView.Text = Loc.T("main.chk_groups");
+            _btnPing.Text = _isProbing ? Loc.T("status.checking") : Loc.T("main.btn_ping");
+            _btnBackup.Text = Loc.T("main.btn_backup");
+            _btnUpdates.Text = Loc.T("main.btn_updates");
+
             UpdateSearchPlaceholder();
             _lblActionHint.Text = Loc.T("main.default_hint");
 
@@ -321,8 +638,47 @@ namespace LiteRDP.Forms
             _listView.ContextMenuStrip = BuildContextMenu();
             if (oldMenu != null) oldMenu.Dispose();
 
+            RebuildGroupFilterItems();
             RefreshProfilesView();
             UpdateStatusBar();
+        }
+
+        private void RebuildGroupFilterItems()
+        {
+            if (_cmbGroupFilter == null) return;
+            string prevSelectedGroup = GetSelectedGroupFilter();
+
+            SortedSet<string> groups = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
+            foreach (VmProfile p in _config.Profiles)
+            {
+                if (!string.IsNullOrWhiteSpace(p.Group))
+                {
+                    groups.Add(p.Group.Trim());
+                }
+            }
+
+            _suppressGroupChange = true;
+            _cmbGroupFilter.Items.Clear();
+            _cmbGroupFilter.Items.Add(Loc.T("main.group_all"));
+            int targetIdx = 0;
+            int idx = 1;
+            foreach (string g in groups)
+            {
+                _cmbGroupFilter.Items.Add(g);
+                if (!string.IsNullOrEmpty(prevSelectedGroup) && string.Equals(g, prevSelectedGroup, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    targetIdx = idx;
+                }
+                idx++;
+            }
+            _cmbGroupFilter.SelectedIndex = targetIdx;
+            _suppressGroupChange = false;
+        }
+
+        private string GetSelectedGroupFilter()
+        {
+            if (_cmbGroupFilter == null || _cmbGroupFilter.SelectedIndex <= 0) return "";
+            return _cmbGroupFilter.SelectedItem as string ?? "";
         }
 
         private void UpdateSearchPlaceholder()
@@ -337,6 +693,7 @@ namespace LiteRDP.Forms
         {
             ContextMenuStrip menu = new ContextMenuStrip();
             menu.Items.Add(Loc.T("ctx.connect"), null, delegate { ConnectSelected(); });
+            menu.Items.Add(Loc.T("ctx.open_group"), null, delegate { OpenSelectedProfileGroup(); });
             menu.Items.Add(Loc.T("ctx.save_lrdp"), null, delegate { ExportSelectedLrdp(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Loc.T("ctx.add"), null, delegate { AddProfile(); });
@@ -346,10 +703,11 @@ namespace LiteRDP.Forms
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Loc.T("ctx.tile"), null, delegate { _context.TileOpenWindows(Screen.FromControl(this)); });
             menu.Items.Add(Loc.T("ctx.hide_tray"), null, delegate { _context.MinimizeMainFormToTray(); });
+            ThemeService.ApplyToContextMenu(menu);
             return menu;
         }
 
-        private Button AddToolbarAction(FlowLayoutPanel host, string textKey, string capKey, Color back, Color fore, int width, string hintKey, out Label captionLabel)
+        private Button AddToolbarAction(FlowLayoutPanel host, string textKey, string capKey, int width, string hintKey, out Label captionLabel)
         {
             Panel cell = new Panel
             {
@@ -365,12 +723,8 @@ namespace LiteRDP.Forms
                 Height = 30,
                 Location = new Point(0, 0),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = back,
-                ForeColor = fore,
                 Cursor = Cursors.Hand
             };
-            btn.FlatAppearance.BorderColor = Color.FromArgb(215, 220, 228);
-            btn.FlatAppearance.BorderSize = back.R < 50 ? 0 : 1;
 
             Label lbl = new Label
             {
@@ -379,8 +733,7 @@ namespace LiteRDP.Forms
                 Height = 18,
                 Location = new Point(0, 31),
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 7.8f),
-                ForeColor = Color.FromArgb(100, 112, 128)
+                Font = new Font("Segoe UI", 7.8f)
             };
 
             BindHintEvents(btn, hintKey);
@@ -406,7 +759,10 @@ namespace LiteRDP.Forms
         {
             if (IsDisposed) return;
 
+            ThemePalette pal = ThemeService.Palette;
             string query = (_txtSearch.Text ?? "").Trim();
+            string groupFilter = GetSelectedGroupFilter();
+
             HashSet<string> prevSelectedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ListViewItem item in _listView.SelectedItems)
             {
@@ -416,10 +772,19 @@ namespace LiteRDP.Forms
 
             _listView.BeginUpdate();
             _listView.Items.Clear();
+            _listView.Groups.Clear();
+            _listView.ShowGroups = _config.ShowGroups;
+
+            Dictionary<string, ListViewGroup> groupMap = new Dictionary<string, ListViewGroup>(StringComparer.CurrentCultureIgnoreCase);
 
             foreach (VmProfile p in _config.Profiles)
             {
                 if (!MatchesQuery(p, query)) continue;
+                if (!string.IsNullOrEmpty(groupFilter)
+                    && !string.Equals((p.Group ?? "").Trim(), groupFilter, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    continue;
+                }
 
                 string hvLabel = p.GetHypervisorDisplayName();
                 string hostDisplay = !string.IsNullOrWhiteSpace(p.Host)
@@ -431,26 +796,80 @@ namespace LiteRDP.Forms
                 string login = string.IsNullOrWhiteSpace(p.Domain) ? p.Username : string.Format("{0}\\{1}", p.Domain, p.Username);
                 string vmScreen = string.Format("{0}x{1}{2}", p.RemoteWidth, p.RemoteHeight, p.SmartSizing ? " " + Loc.T("tag.auto") : "");
                 string winInfo = string.Format("{0}x{1}{2}", p.WindowWidth, p.WindowHeight, p.LockWindowSize ? " " + Loc.T("tag.lock") : "");
-                bool isOpen = _context.IsProfileOpen(p.Id);
-                string status = isOpen ? Loc.T("status.open") : Loc.T("status.offline");
+
+                bool isOpen = _context.IsProfileOpen(p.Id) || (_demoOpenIds != null && _demoOpenIds.Contains(p.Id));
+                string statusText;
+                Color statusColor;
+                Font statusFont = _listView.Font;
+
+                if (isOpen)
+                {
+                    statusText = "● " + Loc.T("status.open");
+                    statusColor = pal.OpenRowFg;
+                    statusFont = new Font(_listView.Font, FontStyle.Bold);
+                }
+                else
+                {
+                    ReachabilityResult probe;
+                    if (_reachability.TryGetValue(p.Id, out probe) && probe != null && probe.Checked)
+                    {
+                        if (probe.IsOnline)
+                        {
+                            statusText = "● " + Loc.Tf("status.online_ms", probe.LatencyMs);
+                            statusColor = pal.OnlineFg;
+                            statusFont = new Font(_listView.Font, FontStyle.Bold);
+                        }
+                        else
+                        {
+                            statusText = "○ " + Loc.T("status.offline");
+                            statusColor = pal.OfflineFg;
+                        }
+                    }
+                    else if (_isProbing && !string.IsNullOrWhiteSpace(p.Host))
+                    {
+                        statusText = "…";
+                        statusColor = pal.TextMuted;
+                    }
+                    else
+                    {
+                        statusText = "○ " + Loc.T("status.offline");
+                        statusColor = pal.OfflineFg;
+                    }
+                }
 
                 string displayName = !string.IsNullOrWhiteSpace(p.Name)
                     ? p.Name
                     : (!string.IsNullOrWhiteSpace(p.Host) ? p.Host : p.HyperVVmName);
-                ListViewItem row = new ListViewItem(displayName);
-                row.SubItems.Add(p.Group ?? "");
-                row.SubItems.Add(addr);
-                row.SubItems.Add(login);
-                row.SubItems.Add(vmScreen);
-                row.SubItems.Add(winInfo);
-                row.SubItems.Add(p.FormatResourcesSummary());
-                row.SubItems.Add(status);
-                row.Tag = p;
 
+                ListViewItem row = new ListViewItem(displayName);
+                row.UseItemStyleForSubItems = false;
+                row.BackColor = pal.ListBg;
+                row.ForeColor = isOpen ? pal.OpenRowFg : pal.ListFg;
                 if (isOpen)
                 {
-                    row.ForeColor = Color.FromArgb(13, 71, 161);
                     row.Font = new Font(_listView.Font, FontStyle.Bold);
+                }
+
+                AddSub(row, p.Group ?? "", pal.ListBg, pal.ListFg, row.Font);
+                AddSub(row, addr, pal.ListBg, pal.ListFg, row.Font);
+                AddSub(row, login, pal.ListBg, pal.ListFg, row.Font);
+                AddSub(row, vmScreen, pal.ListBg, pal.ListFg, row.Font);
+                AddSub(row, winInfo, pal.ListBg, pal.ListFg, row.Font);
+                AddSub(row, p.FormatResourcesSummary(), pal.ListBg, pal.TextMuted, _listView.Font);
+                AddSub(row, statusText, pal.ListBg, statusColor, statusFont);
+                row.Tag = p;
+
+                if (_config.ShowGroups)
+                {
+                    string gName = string.IsNullOrWhiteSpace(p.Group) ? Loc.T("main.group_none") : p.Group.Trim();
+                    ListViewGroup lvg;
+                    if (!groupMap.TryGetValue(gName, out lvg))
+                    {
+                        lvg = new ListViewGroup(gName, HorizontalAlignment.Left);
+                        groupMap[gName] = lvg;
+                        _listView.Groups.Add(lvg);
+                    }
+                    row.Group = lvg;
                 }
 
                 if (prevSelectedIds.Contains(p.Id))
@@ -466,6 +885,15 @@ namespace LiteRDP.Forms
             UpdateStatusBar();
         }
 
+        private static void AddSub(ListViewItem row, string text, Color bg, Color fg, Font font)
+        {
+            ListViewItem.ListViewSubItem sub = new ListViewItem.ListViewSubItem(row, text);
+            sub.BackColor = bg;
+            sub.ForeColor = fg;
+            sub.Font = font;
+            row.SubItems.Add(sub);
+        }
+
         private static bool MatchesQuery(VmProfile p, string query)
         {
             if (string.IsNullOrEmpty(query)) return true;
@@ -473,6 +901,218 @@ namespace LiteRDP.Forms
                 || (p.Group != null && p.Group.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 || (p.Host != null && p.Host.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 || (p.Username != null && p.Username.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
+        public void RunReachabilityScan()
+        {
+            if (IsDisposed || _isProbing) return;
+            _isProbing = true;
+            _btnPing.Enabled = false;
+            _btnPing.Text = Loc.T("status.checking");
+
+            ReachabilityService.ProbeAllAsync(
+                _config.Profiles,
+                400,
+                delegate(string id, ReachabilityResult res)
+                {
+                    if (IsDisposed || !IsHandleCreated) return;
+                    try
+                    {
+                        BeginInvoke(new Action(delegate
+                        {
+                            if (IsDisposed) return;
+                            _reachability[id] = res;
+                            RefreshProfilesView();
+                        }));
+                    }
+                    catch
+                    {
+                    }
+                },
+                delegate
+                {
+                    if (IsDisposed || !IsHandleCreated) return;
+                    try
+                    {
+                        BeginInvoke(new Action(delegate
+                        {
+                            if (IsDisposed) return;
+                            _isProbing = false;
+                            _btnPing.Enabled = true;
+                            _btnPing.Text = Loc.T("main.btn_ping");
+                            RefreshProfilesView();
+                        }));
+                    }
+                    catch
+                    {
+                    }
+                });
+        }
+
+        private void OpenCurrentGroup()
+        {
+            if (_listView.Items.Count == 0) return;
+            foreach (ListViewItem item in _listView.Items)
+            {
+                VmProfile profile = item.Tag as VmProfile;
+                if (profile != null)
+                {
+                    _context.OpenOrFocusSession(profile, null, true);
+                }
+            }
+            RefreshProfilesView();
+        }
+
+        private void OpenSelectedProfileGroup()
+        {
+            VmProfile selected = GetSingleSelectedProfile();
+            if (selected == null) return;
+            string grp = (selected.Group ?? "").Trim();
+            foreach (VmProfile p in _config.Profiles)
+            {
+                if (string.Equals((p.Group ?? "").Trim(), grp, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    _context.OpenOrFocusSession(p, null, true);
+                }
+            }
+            RefreshProfilesView();
+        }
+
+        private void OnBackupButtonClick(object sender, EventArgs e)
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            menu.Items.Add(Loc.T("bak.export"), null, delegate { ExportEncryptedBackupUi(); });
+            menu.Items.Add(Loc.T("bak.import"), null, delegate { ImportEncryptedBackupUi(); });
+            ThemeService.ApplyToContextMenu(menu);
+            menu.Show(_btnBackup, new Point(0, _btnBackup.Height));
+        }
+
+        private void ExportEncryptedBackupUi()
+        {
+            using (BackupPasswordDialog pwdDlg = new BackupPasswordDialog(true))
+            {
+                if (pwdDlg.ShowDialog(this) != DialogResult.OK) return;
+                using (SaveFileDialog sfd = new SaveFileDialog())
+                {
+                    sfd.Title = Loc.T("bak.export_title");
+                    sfd.Filter = Loc.T("bak.filter");
+                    sfd.DefaultExt = "lrdpbak";
+                    sfd.FileName = string.Format("LiteRDP_backup_{0:yyyy-MM-dd}.lrdpbak", DateTime.Now);
+                    if (sfd.ShowDialog(this) != DialogResult.OK) return;
+
+                    try
+                    {
+                        StorageService.ExportEncryptedBackup(sfd.FileName, _config, pwdDlg.MasterPassword);
+                        MessageBox.Show(
+                            this,
+                            Loc.Tf("bak.export_done", _config.Profiles.Count, sfd.FileName),
+                            "LiteRDP",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, Loc.Tf("dlg.save_err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
+        }
+
+        private void ImportEncryptedBackupUi()
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = Loc.T("bak.import_title");
+                ofd.Filter = Loc.T("bak.filter");
+                if (ofd.ShowDialog(this) != DialogResult.OK) return;
+
+                using (BackupPasswordDialog pwdDlg = new BackupPasswordDialog(false))
+                {
+                    if (pwdDlg.ShowDialog(this) != DialogResult.OK) return;
+                    try
+                    {
+                        List<VmProfile> imported = StorageService.ImportEncryptedBackup(ofd.FileName, pwdDlg.MasterPassword);
+                        HashSet<string> existingIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (VmProfile p in _config.Profiles) existingIds.Add(p.Id);
+
+                        int added = 0;
+                        foreach (VmProfile p in imported)
+                        {
+                            if (existingIds.Contains(p.Id))
+                            {
+                                p.Id = Guid.NewGuid().ToString("N");
+                            }
+                            existingIds.Add(p.Id);
+                            _config.Profiles.Add(p);
+                            added++;
+                        }
+
+                        if (added > 0)
+                        {
+                            _storage.Save(_config);
+                            RebuildGroupFilterItems();
+                            RefreshProfilesView();
+                        }
+                        MessageBox.Show(
+                            this,
+                            Loc.Tf("bak.import_done", added),
+                            "LiteRDP",
+                            MessageBoxButtons.OK,
+                            MessageBoxIcon.Information);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBox.Show(this, ex.Message, "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                }
+            }
+        }
+
+        private void OnCheckUpdatesClick(object sender, EventArgs e)
+        {
+            _btnUpdates.Enabled = false;
+            _btnUpdates.Text = Loc.T("upd.checking");
+
+            UpdateService.CheckLatestReleaseAsync(delegate(UpdateCheckResult result, Exception err)
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                try
+                {
+                    BeginInvoke(new Action(delegate
+                    {
+                        if (IsDisposed) return;
+                        _btnUpdates.Enabled = true;
+                        _btnUpdates.Text = Loc.T("main.btn_updates");
+
+                        if (err != null)
+                        {
+                            MessageBox.Show(this, Loc.Tf("upd.error", err.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            return;
+                        }
+
+                        if (!result.UpdateAvailable)
+                        {
+                            MessageBox.Show(this, Loc.Tf("upd.latest", result.CurrentVersion), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        }
+                        else
+                        {
+                            DialogResult ans = MessageBox.Show(
+                                this,
+                                Loc.Tf("upd.available", result.LatestTag, result.CurrentVersion),
+                                "LiteRDP",
+                                MessageBoxButtons.YesNo,
+                                MessageBoxIcon.Information);
+                            if (ans == DialogResult.Yes && !string.IsNullOrEmpty(result.ReleaseUrl))
+                            {
+                                try { Process.Start(result.ReleaseUrl); } catch { }
+                            }
+                        }
+                    }));
+                }
+                catch
+                {
+                }
+            });
         }
 
         private void ConnectSelected()
@@ -498,6 +1138,7 @@ namespace LiteRDP.Forms
                 {
                     _config.Profiles.Add(dlg.ResultProfile);
                     _storage.Save(_config);
+                    RebuildGroupFilterItems();
                     RefreshProfilesView();
                 }
             }
@@ -517,6 +1158,7 @@ namespace LiteRDP.Forms
                     {
                         _config.Profiles[idx] = dlg.ResultProfile;
                         _storage.Save(_config);
+                        RebuildGroupFilterItems();
                         RefreshProfilesView();
                     }
                 }
@@ -531,6 +1173,7 @@ namespace LiteRDP.Forms
             VmProfile clone = selected.CloneForDuplicate();
             _config.Profiles.Add(clone);
             _storage.Save(_config);
+            RebuildGroupFilterItems();
             RefreshProfilesView();
         }
 
@@ -556,6 +1199,7 @@ namespace LiteRDP.Forms
                 }
             }
             _storage.Save(_config);
+            RebuildGroupFilterItems();
             RefreshProfilesView();
         }
 
@@ -656,6 +1300,7 @@ namespace LiteRDP.Forms
             if (count > 0)
             {
                 _storage.Save(_config);
+                RebuildGroupFilterItems();
                 RefreshProfilesView();
             }
         }
@@ -706,15 +1351,17 @@ namespace LiteRDP.Forms
             _btnSaveLrdp.Enabled = sel == 1;
             _btnDelete.Enabled = sel >= 1;
             _btnTileWindows.Enabled = _context.OpenSessionCount > 0;
+            _btnOpenGroup.Enabled = _listView.Items.Count > 0;
         }
 
         private void UpdateStatusBar()
         {
             if (IsDisposed) return;
             long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
+            int openCount = _context.OpenSessionCount + (_demoOpenIds != null ? _demoOpenIds.Count : 0);
             _lblStatus.Text = Loc.Tf("status.bar",
                 _config.Profiles.Count,
-                _context.OpenSessionCount);
+                openCount);
             _lblRam.Text = Loc.Tf("status.ram", mb);
         }
 
@@ -722,17 +1369,26 @@ namespace LiteRDP.Forms
         {
             if (!e.Cancel && _ramTimer != null)
             {
-                // Не останавливаем таймер, если окно просто сворачивается в трей контекстом (e.Cancel == true).
             }
         }
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing && _ramTimer != null)
+            if (disposing)
             {
-                _ramTimer.Stop();
-                _ramTimer.Dispose();
-                _ramTimer = null;
+                ThemeService.ThemeChanged -= OnThemeChanged;
+                if (_ramTimer != null)
+                {
+                    _ramTimer.Stop();
+                    _ramTimer.Dispose();
+                    _ramTimer = null;
+                }
+                if (_autoPingTimer != null)
+                {
+                    _autoPingTimer.Stop();
+                    _autoPingTimer.Dispose();
+                    _autoPingTimer = null;
+                }
             }
             base.Dispose(disposing);
         }

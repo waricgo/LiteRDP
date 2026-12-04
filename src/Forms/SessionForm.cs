@@ -1,6 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
@@ -53,6 +55,15 @@ namespace LiteRDP.Forms
         private const int CMD_RECONNECT = 0x10A0;
         private const int CMD_HOST_HOTKEYS = 0x10B0;
         private const int CMD_BG_SCROLL = 0x10C0;
+        private const int CMD_BORDERLESS = 0x10D0;
+        private const int CMD_OPACITY_100 = 0x10E0;
+        private const int CMD_OPACITY_85 = 0x10E1;
+        private const int CMD_OPACITY_70 = 0x10E2;
+        private const int CMD_SHOT_CLIP = 0x10F0;
+        private const int CMD_SHOT_SAVE = 0x10F1;
+
+        private const int WM_NCLBUTTONDOWN = 0x00A1;
+        private const int HTCAPTION = 2;
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetSystemMenu(IntPtr hWnd, bool bRevert);
@@ -62,6 +73,15 @@ namespace LiteRDP.Forms
 
         [DllImport("user32.dll")]
         private static extern uint CheckMenuItem(IntPtr hMenu, uint uIDCheckItem, uint uCheck);
+
+        [DllImport("user32.dll")]
+        private static extern bool PrintWindow(IntPtr hWnd, IntPtr hdcBlt, uint nFlags);
+
+        [DllImport("user32.dll")]
+        private static extern bool ReleaseCapture();
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
         private readonly VmProfile _profile;
         private readonly Action<VmProfile> _saveProfileCallback;
@@ -78,6 +98,8 @@ namespace LiteRDP.Forms
 
         private bool _isSizeLocked;
         private bool _smartSizing;
+        private bool _isBorderless;
+        private int _windowOpacityPercent;
         private bool _boundsInitialized;
         private bool _systemMenuInitialized;
         private Size _lastNormalClientSize;
@@ -86,6 +108,9 @@ namespace LiteRDP.Forms
         private int _connectGeneration;
         private InactiveWheelFilter _wheelFilter;
         private bool _wheelFilterRegistered;
+        private Panel _borderlessBar;
+        private string _tempTitleSuffix;
+        private System.Windows.Forms.Timer _titleFlashTimer;
 
         public VmProfile Profile
         {
@@ -106,9 +131,34 @@ namespace LiteRDP.Forms
 
             _isSizeLocked = profile.LockWindowSize;
             _smartSizing = profile.SmartSizing;
+            _isBorderless = profile.Borderless;
+            _windowOpacityPercent = profile.WindowOpacity > 0 ? profile.WindowOpacity : 100;
 
             InitializeForm();
             Loc.LanguageChanged += OnLanguageChanged;
+            ThemeService.ThemeChanged += OnThemeChanged;
+        }
+
+        private void OnThemeChanged(object sender, EventArgs e)
+        {
+            if (IsDisposed) return;
+            if (InvokeRequired)
+            {
+                try { BeginInvoke(new Action(ApplyTheme)); } catch { }
+            }
+            else
+            {
+                ApplyTheme();
+            }
+        }
+
+        private void ApplyTheme()
+        {
+            if (IsDisposed) return;
+            if (IsHandleCreated)
+            {
+                ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
+            }
         }
 
         private void OnLanguageChanged(object sender, EventArgs e)
@@ -143,9 +193,10 @@ namespace LiteRDP.Forms
         {
             Icon = Program.GetAppIcon();
             BackColor = Color.FromArgb(18, 22, 28);
-            FormBorderStyle = FormBorderStyle.Sizable;
+            FormBorderStyle = _isBorderless ? FormBorderStyle.None : FormBorderStyle.Sizable;
             MaximizeBox = !_isSizeLocked;
             TopMost = _profile.TopMost;
+            Opacity = Math.Max(0.3, Math.Min(1.0, _windowOpacityPercent / 100.0));
             MinimumSize = new Size(160, 110);
             StartPosition = FormStartPosition.Manual;
 
@@ -176,7 +227,103 @@ namespace LiteRDP.Forms
             ((System.ComponentModel.ISupportInitialize)_rdpHost).EndInit();
 
             BuildOverlayPanel();
+            BuildBorderlessMiniBar();
             UpdateWindowTitle();
+        }
+
+        private void BuildBorderlessMiniBar()
+        {
+            _borderlessBar = new Panel
+            {
+                Size = new Size(46, 20),
+                BackColor = Color.FromArgb(30, 36, 46),
+                Visible = _isBorderless,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+
+            Label lblDrag = new Label
+            {
+                Text = "✥",
+                Location = new Point(0, 0),
+                Size = new Size(22, 20),
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = Color.FromArgb(200, 212, 228),
+                Font = new Font("Segoe UI", 8.5f),
+                Cursor = Cursors.SizeAll
+            };
+            lblDrag.MouseDown += delegate(object sender, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    ReleaseCapture();
+                    SendMessage(Handle, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+                }
+            };
+
+            Button btnMenu = new Button
+            {
+                Text = "⋯",
+                Location = new Point(22, 0),
+                Size = new Size(24, 20),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(42, 50, 64),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnMenu.FlatAppearance.BorderSize = 0;
+            btnMenu.Click += delegate
+            {
+                ContextMenuStrip menu = BuildBorderlessContextMenu();
+                menu.Show(btnMenu, new Point(0, btnMenu.Height));
+            };
+
+            _borderlessBar.Controls.Add(lblDrag);
+            _borderlessBar.Controls.Add(btnMenu);
+            Controls.Add(_borderlessBar);
+            PositionBorderlessMiniBar();
+            _borderlessBar.BringToFront();
+        }
+
+        private void PositionBorderlessMiniBar()
+        {
+            if (_borderlessBar != null)
+            {
+                _borderlessBar.Location = new Point(Math.Max(0, ClientSize.Width - _borderlessBar.Width - 6), 4);
+            }
+        }
+
+        private ContextMenuStrip BuildBorderlessContextMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+            ToolStripMenuItem mBorderless = new ToolStripMenuItem(Loc.T("sys.borderless")) { Checked = _isBorderless };
+            mBorderless.Click += delegate { ApplyBorderlessMode(!_isBorderless); };
+            menu.Items.Add(mBorderless);
+
+            ToolStripMenuItem mTop = new ToolStripMenuItem(Loc.T("sys.topmost")) { Checked = TopMost };
+            mTop.Click += delegate { SetTopMost(!TopMost); };
+            menu.Items.Add(mTop);
+
+            menu.Items.Add(new ToolStripSeparator());
+            ToolStripMenuItem mOp100 = new ToolStripMenuItem(Loc.T("sys.opacity_100")) { Checked = (_windowOpacityPercent >= 95) };
+            mOp100.Click += delegate { SetWindowOpacity(100); };
+            ToolStripMenuItem mOp85 = new ToolStripMenuItem(Loc.T("sys.opacity_85")) { Checked = (_windowOpacityPercent >= 78 && _windowOpacityPercent < 95) };
+            mOp85.Click += delegate { SetWindowOpacity(85); };
+            ToolStripMenuItem mOp70 = new ToolStripMenuItem(Loc.T("sys.opacity_70")) { Checked = (_windowOpacityPercent < 78) };
+            mOp70.Click += delegate { SetWindowOpacity(70); };
+            menu.Items.Add(mOp100);
+            menu.Items.Add(mOp85);
+            menu.Items.Add(mOp70);
+
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Loc.T("sys.shot_clip"), null, delegate { CaptureVmScreenshot(false); });
+            menu.Items.Add(Loc.T("sys.shot_save"), null, delegate { CaptureVmScreenshot(true); });
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add(Loc.T("sys.fullscreen"), null, delegate { _rdpHost.ToggleFullScreen(true); });
+            menu.Items.Add(Loc.T("sys.reconnect"), null, delegate { StartConnect(); });
+            menu.Items.Add(Loc.T("sess.btn_close"), null, delegate { Close(); });
+            ThemeService.ApplyToContextMenu(menu);
+            return menu;
         }
 
         private void BuildOverlayPanel()
@@ -342,6 +489,7 @@ namespace LiteRDP.Forms
         protected override void OnHandleCreated(EventArgs e)
         {
             base.OnHandleCreated(e);
+            ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
             InitSystemMenu();
             RegisterWheelFilter();
         }
@@ -393,6 +541,7 @@ namespace LiteRDP.Forms
                 return;
             }
             base.OnResize(e);
+            PositionBorderlessMiniBar();
             if (_boundsInitialized && WindowState == FormWindowState.Normal)
             {
                 _lastNormalClientSize = ClientSize;
@@ -411,6 +560,13 @@ namespace LiteRDP.Forms
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             Loc.LanguageChanged -= OnLanguageChanged;
+            ThemeService.ThemeChanged -= OnThemeChanged;
+            if (_titleFlashTimer != null)
+            {
+                _titleFlashTimer.Stop();
+                _titleFlashTimer.Dispose();
+                _titleFlashTimer = null;
+            }
             UnregisterWheelFilter();
             CancelPendingConnect();
             SaveWindowBoundsToProfile();
@@ -423,6 +579,13 @@ namespace LiteRDP.Forms
             if (disposing)
             {
                 Loc.LanguageChanged -= OnLanguageChanged;
+                ThemeService.ThemeChanged -= OnThemeChanged;
+                if (_titleFlashTimer != null)
+                {
+                    _titleFlashTimer.Stop();
+                    _titleFlashTimer.Dispose();
+                    _titleFlashTimer = null;
+                }
                 UnregisterWheelFilter();
             }
             base.Dispose(disposing);
@@ -470,6 +633,24 @@ namespace LiteRDP.Forms
                         return;
                     case CMD_BG_SCROLL:
                         ToggleBackgroundScroll();
+                        return;
+                    case CMD_BORDERLESS:
+                        ApplyBorderlessMode(!_isBorderless);
+                        return;
+                    case CMD_OPACITY_100:
+                        SetWindowOpacity(100);
+                        return;
+                    case CMD_OPACITY_85:
+                        SetWindowOpacity(85);
+                        return;
+                    case CMD_OPACITY_70:
+                        SetWindowOpacity(70);
+                        return;
+                    case CMD_SHOT_CLIP:
+                        CaptureVmScreenshot(false);
+                        return;
+                    case CMD_SHOT_SAVE:
+                        CaptureVmScreenshot(true);
                         return;
                     case CMD_SIZE_320:
                         ApplyClientSizePreset(320, 180);
@@ -567,6 +748,126 @@ namespace LiteRDP.Forms
             UpdateSystemMenuChecks();
             PersistProfileChanges();
             StartConnect();
+        }
+
+        public void ApplyBorderlessMode(bool borderless)
+        {
+            _isBorderless = borderless;
+            _profile.Borderless = borderless;
+            Size prevClient = ClientSize;
+            Point prevLoc = Location;
+            FormBorderStyle = borderless ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            ClientSize = prevClient;
+            Location = prevLoc;
+            if (_borderlessBar != null)
+            {
+                _borderlessBar.Visible = borderless;
+                PositionBorderlessMiniBar();
+                if (borderless) _borderlessBar.BringToFront();
+            }
+            if (IsHandleCreated)
+            {
+                ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
+                GetSystemMenu(Handle, true);
+                _systemMenuInitialized = false;
+                InitSystemMenu();
+            }
+            PersistProfileChanges();
+        }
+
+        public void SetWindowOpacity(int percent)
+        {
+            int clamped = Math.Max(30, Math.Min(100, percent));
+            _windowOpacityPercent = clamped;
+            _profile.WindowOpacity = clamped;
+            Opacity = clamped / 100.0;
+            UpdateSystemMenuChecks();
+            PersistProfileChanges();
+        }
+
+        public void CaptureVmScreenshot(bool saveToFile)
+        {
+            try
+            {
+                bool prevBarVisible = (_borderlessBar != null && _borderlessBar.Visible);
+                if (prevBarVisible) _borderlessBar.Visible = false;
+                Application.DoEvents();
+
+                Bitmap captured = null;
+                try
+                {
+                    Size sz = _rdpContainer != null ? _rdpContainer.ClientSize : ClientSize;
+                    if (sz.Width <= 0 || sz.Height <= 0) return;
+
+                    Point screenPt = _rdpContainer != null
+                        ? _rdpContainer.PointToScreen(Point.Empty)
+                        : PointToScreen(Point.Empty);
+
+                    // Используем CopyFromScreen на реальной клиентской области окна ВМ (надёжно для аппаратного RDP/DirectX).
+                    captured = new Bitmap(sz.Width, sz.Height, PixelFormat.Format24bppRgb);
+                    using (Graphics g = Graphics.FromImage(captured))
+                    {
+                        g.CopyFromScreen(screenPt, Point.Empty, sz, CopyPixelOperation.SourceCopy);
+                    }
+                }
+                finally
+                {
+                    if (prevBarVisible && _borderlessBar != null)
+                    {
+                        _borderlessBar.Visible = true;
+                        _borderlessBar.BringToFront();
+                    }
+                }
+
+                if (captured == null) return;
+                using (captured)
+                {
+                    if (!saveToFile)
+                    {
+                        Clipboard.SetImage(captured);
+                        FlashTitleTag(Loc.T("tag.shot_copied"));
+                    }
+                    else
+                    {
+                        using (SaveFileDialog sfd = new SaveFileDialog())
+                        {
+                            string safeName = GetDisplayTitle();
+                            foreach (char ch in Path.GetInvalidFileNameChars()) safeName = safeName.Replace(ch, '_');
+                            sfd.Title = Loc.T("dlg.shot_title");
+                            sfd.Filter = "PNG Image (*.png)|*.png";
+                            sfd.DefaultExt = "png";
+                            sfd.FileName = string.Format("LiteRDP_{0}_{1:yyyyMMdd_HHmmss}.png", safeName, DateTime.Now);
+                            if (sfd.ShowDialog(this) == DialogResult.OK)
+                            {
+                                captured.Save(sfd.FileName, ImageFormat.Png);
+                                MessageBox.Show(this, Loc.Tf("dlg.shot_saved", sfd.FileName), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Loc.Tf("dlg.save_err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void FlashTitleTag(string tag)
+        {
+            _tempTitleSuffix = " " + tag;
+            UpdateWindowTitle();
+            if (_titleFlashTimer == null)
+            {
+                _titleFlashTimer = new System.Windows.Forms.Timer { Interval = 2200 };
+                _titleFlashTimer.Tick += delegate
+                {
+                    _titleFlashTimer.Stop();
+                    _tempTitleSuffix = "";
+                    UpdateWindowTitle();
+                };
+            }
+            _titleFlashTimer.Stop();
+            _titleFlashTimer.Start();
         }
 
         public void ApplyClientSizePreset(int width, int height)
@@ -891,6 +1192,14 @@ namespace LiteRDP.Forms
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SMART_SIZING, Loc.T("sys.smart_sizing"));
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_HOST_HOTKEYS, Loc.T("sys.host_hotkeys"));
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_BG_SCROLL, Loc.T("sys.bg_scroll"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_BORDERLESS, Loc.T("sys.borderless"));
+            AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_OPACITY_100, Loc.T("sys.opacity_100"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_OPACITY_85, Loc.T("sys.opacity_85"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_OPACITY_70, Loc.T("sys.opacity_70"));
+            AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SHOT_CLIP, Loc.T("sys.shot_clip"));
+            AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SHOT_SAVE, Loc.T("sys.shot_save"));
             AppendMenu(hMenu, MF_SEPARATOR, UIntPtr.Zero, null);
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_320, Loc.T("sys.size_320"));
             AppendMenu(hMenu, MF_STRING, (UIntPtr)CMD_SIZE_400, Loc.T("sys.size_400"));
@@ -921,6 +1230,10 @@ namespace LiteRDP.Forms
             CheckMenuItem(hMenu, CMD_SMART_SIZING, MF_BYCOMMAND | (_smartSizing ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(hMenu, CMD_HOST_HOTKEYS, MF_BYCOMMAND | (_profile.KeyboardHookMode != 1 ? MF_CHECKED : MF_UNCHECKED));
             CheckMenuItem(hMenu, CMD_BG_SCROLL, MF_BYCOMMAND | (_profile.AllowBackgroundScroll ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(hMenu, CMD_BORDERLESS, MF_BYCOMMAND | (_isBorderless ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(hMenu, CMD_OPACITY_100, MF_BYCOMMAND | (_windowOpacityPercent >= 95 ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(hMenu, CMD_OPACITY_85, MF_BYCOMMAND | (_windowOpacityPercent >= 78 && _windowOpacityPercent < 95 ? MF_CHECKED : MF_UNCHECKED));
+            CheckMenuItem(hMenu, CMD_OPACITY_70, MF_BYCOMMAND | (_windowOpacityPercent < 78 ? MF_CHECKED : MF_UNCHECKED));
         }
 
         private bool HandleInactiveWheel(ref Message m)
@@ -958,12 +1271,14 @@ namespace LiteRDP.Forms
         {
             string lockTag = _isSizeLocked ? " " + Loc.T("tag.lock") : "";
             string pinTag = TopMost ? " " + Loc.T("tag.top") : "";
-            Text = string.Format("{0}  —  {1}x{2}{3}{4}",
+            string flash = _tempTitleSuffix ?? "";
+            Text = string.Format("{0}  —  {1}x{2}{3}{4}{5}",
                 GetDisplayTitle(),
                 _profile.RemoteWidth,
                 _profile.RemoteHeight,
                 lockTag,
-                pinTag);
+                pinTag,
+                flash);
         }
 
         private string GetDisplayTitle()

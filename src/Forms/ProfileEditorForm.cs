@@ -47,6 +47,7 @@ namespace LiteRDP.Forms
         private NumericUpDown _numRemoteH;
         private ComboBox _cmbColorDepth;
         private CheckBox _chkSmartSizing;
+        private CheckBox _chkUseMultimon;
         private ComboBox _cmbWinPreset;
         private ComboBox _cmbAspectRatio;
         private NumericUpDown _numWinW;
@@ -54,6 +55,8 @@ namespace LiteRDP.Forms
         private CheckBox _chkLockSize;
         private CheckBox _chkRememberBounds;
         private CheckBox _chkTopMost;
+        private CheckBox _chkBorderless;
+        private TabControl _tabs;
         private ComboBox _cmbKeyboardHook;
         private CheckBox _chkFontSmoothing;
         private CheckBox _chkWallpaper;
@@ -86,6 +89,21 @@ namespace LiteRDP.Forms
             InitializeUi();
             LoadHostDevicesAsyncFriendly();
             PopulateFromProfile(_source);
+            ThemeService.ApplyToForm(this);
+        }
+
+        public void SelectTab(int index)
+        {
+            if (_tabs != null && index >= 0 && index < _tabs.TabPages.Count)
+            {
+                _tabs.SelectedIndex = index;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
         }
 
         private void InitializeUi()
@@ -101,7 +119,7 @@ namespace LiteRDP.Forms
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(710, 625);
+            ClientSize = new Size(710, 665);
 
             _toolTip = new ToolTip
             {
@@ -114,9 +132,10 @@ namespace LiteRDP.Forms
             TabControl tabs = new TabControl
             {
                 Location = new Point(12, 12),
-                Size = new Size(686, 554),
+                Size = new Size(686, 594),
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
+            _tabs = tabs;
 
             TabPage tabConn = new TabPage(Loc.T("ed.tab_conn")) { Padding = new Padding(14), AutoScroll = true };
             TabPage tabDisplay = new TabPage(Loc.T("ed.tab_display")) { Padding = new Padding(14) };
@@ -135,7 +154,7 @@ namespace LiteRDP.Forms
             {
                 Text = Loc.T("ed.btn_lrdp"),
                 Size = new Size(155, 32),
-                Location = new Point(12, 578),
+                Location = new Point(12, 618),
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Left
             };
             btnExportLrdp.Click += OnExportLrdpClick;
@@ -144,8 +163,9 @@ namespace LiteRDP.Forms
             Button btnSave = new Button
             {
                 Text = Loc.T("ed.btn_save"),
+                Tag = "theme:primary",
                 Size = new Size(120, 32),
-                Location = new Point(446, 578),
+                Location = new Point(446, 618),
                 BackColor = Color.FromArgb(25, 118, 210),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -158,7 +178,7 @@ namespace LiteRDP.Forms
             {
                 Text = Loc.T("ed.btn_cancel"),
                 Size = new Size(120, 32),
-                Location = new Point(578, 578),
+                Location = new Point(578, 618),
                 DialogResult = DialogResult.Cancel,
                 Anchor = AnchorStyles.Bottom | AnchorStyles.Right
             };
@@ -226,6 +246,7 @@ namespace LiteRDP.Forms
             Label lblSecInfo = new Label
             {
                 Text = Loc.T("ed.lbl_sec_info"),
+                Tag = "theme:muted",
                 ForeColor = Color.FromArgb(95, 105, 120),
                 Location = new Point(inpX, y),
                 Size = new Size(inpW, 24)
@@ -333,6 +354,7 @@ namespace LiteRDP.Forms
             _lblHvHint = new Label
             {
                 Text = "",
+                Tag = "theme:muted",
                 ForeColor = Color.FromArgb(90, 100, 115),
                 Location = new Point(14, 124),
                 Size = new Size(624, 38)
@@ -347,8 +369,8 @@ namespace LiteRDP.Forms
             GroupBox grpRemote = new GroupBox
             {
                 Text = Loc.T("ed.grp_remote"),
-                Location = new Point(12, 10),
-                Size = new Size(652, 165)
+                Location = new Point(12, 8),
+                Size = new Size(652, 184)
             };
 
             AddLabel(grpRemote, Loc.T("ed.lbl_remote_preset"), 16, 30);
@@ -402,18 +424,27 @@ namespace LiteRDP.Forms
             Label lblHint = new Label
             {
                 Text = Loc.T("ed.lbl_smart_hint"),
+                Tag = "theme:muted",
                 ForeColor = Color.FromArgb(90, 100, 115),
-                Location = new Point(36, 128),
-                Size = new Size(600, 26)
+                Location = new Point(36, 126),
+                Size = new Size(600, 22)
             };
             grpRemote.Controls.Add(lblHint);
+
+            _chkUseMultimon = new CheckBox
+            {
+                Text = Loc.T("ed.chk_multimon"),
+                Location = new Point(16, 152),
+                AutoSize = true
+            };
+            grpRemote.Controls.Add(_chkUseMultimon);
             page.Controls.Add(grpRemote);
 
             GroupBox grpWin = new GroupBox
             {
                 Text = Loc.T("ed.grp_win"),
-                Location = new Point(12, 182),
-                Size = new Size(652, 195)
+                Location = new Point(12, 198),
+                Size = new Size(652, 218)
             };
 
             AddLabel(grpWin, Loc.T("ed.lbl_win_preset"), 16, 30);
@@ -491,16 +522,23 @@ namespace LiteRDP.Forms
                 Location = new Point(16, 158),
                 AutoSize = true
             };
+            _chkBorderless = new CheckBox
+            {
+                Text = Loc.T("ed.chk_borderless"),
+                Location = new Point(16, 186),
+                AutoSize = true
+            };
 
             grpWin.Controls.Add(_chkLockSize);
             grpWin.Controls.Add(_chkRememberBounds);
             grpWin.Controls.Add(_chkTopMost);
+            grpWin.Controls.Add(_chkBorderless);
             page.Controls.Add(grpWin);
 
             GroupBox grpInput = new GroupBox
             {
-                Text = Loc.T("ed.grp_input"),
-                Location = new Point(12, 384),
+                Text = Loc.T("ed.grp_input").Replace("&", "&&"),
+                Location = new Point(12, 424),
                 Size = new Size(652, 125)
             };
 
@@ -727,7 +765,9 @@ namespace LiteRDP.Forms
             {
                 Text = text,
                 Location = new Point(x, y),
-                Size = new Size(61, 25)
+                Size = new Size(62, 25),
+                Font = new Font("Segoe UI", 8.2f),
+                Padding = new Padding(0)
             };
             _toolTip.SetToolTip(btn, string.Format("Установить размер окна {0}x{1} пикселей.", w, h));
             btn.Click += delegate
@@ -747,7 +787,8 @@ namespace LiteRDP.Forms
             {
                 Text = text,
                 Location = new Point(x, y),
-                AutoSize = true
+                AutoSize = true,
+                UseMnemonic = false
             };
             parent.Controls.Add(lbl);
             return lbl;
@@ -810,6 +851,7 @@ namespace LiteRDP.Forms
 
             _cmbColorDepth.SelectedIndex = p.ColorDepth == 16 ? 2 : (p.ColorDepth == 24 ? 1 : 0);
             _chkSmartSizing.Checked = p.SmartSizing;
+            _chkUseMultimon.Checked = p.UseMultimon;
 
             _updatingWinSize = true;
             SelectAspectRatioByKey(p.WindowAspectRatio);
@@ -821,6 +863,7 @@ namespace LiteRDP.Forms
             _chkLockSize.Checked = p.LockWindowSize;
             _chkRememberBounds.Checked = p.RememberWindowBounds;
             _chkTopMost.Checked = p.TopMost;
+            _chkBorderless.Checked = p.Borderless;
             _cmbKeyboardHook.SelectedIndex = Math.Max(0, Math.Min(2, p.KeyboardHookMode));
             _chkFontSmoothing.Checked = p.EnableFontSmoothing;
             _chkWallpaper.Checked = p.EnableWallpaper;
@@ -1227,6 +1270,7 @@ namespace LiteRDP.Forms
             p.RemoteHeight = (int)_numRemoteH.Value;
             p.ColorDepth = _cmbColorDepth.SelectedIndex == 2 ? 16 : (_cmbColorDepth.SelectedIndex == 1 ? 24 : 32);
             p.SmartSizing = _chkSmartSizing.Checked;
+            p.UseMultimon = _chkUseMultimon.Checked;
 
             p.WindowWidth = (int)_numWinW.Value;
             p.WindowHeight = (int)_numWinH.Value;
@@ -1236,6 +1280,8 @@ namespace LiteRDP.Forms
             p.LockWindowSize = _chkLockSize.Checked;
             p.RememberWindowBounds = _chkRememberBounds.Checked;
             p.TopMost = _chkTopMost.Checked;
+            p.Borderless = _chkBorderless.Checked;
+            p.WindowOpacity = _source.WindowOpacity;
 
             p.KeyboardHookMode = Math.Max(0, _cmbKeyboardHook.SelectedIndex);
             p.EnableFontSmoothing = _chkFontSmoothing.Checked;

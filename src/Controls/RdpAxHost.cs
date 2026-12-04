@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Forms;
 using LiteRDP.Models;
+using LiteRDP.Services;
 using Microsoft.Win32;
 using MSTSCLib;
 
@@ -341,6 +342,13 @@ namespace LiteRDP.Controls
                 ns5.WarnAboutSendingCredentials = false;
                 ns5.PromptForCredentials = false;
                 ns5.ConnectionBarText = string.IsNullOrWhiteSpace(profile.Name) ? host : profile.Name;
+                try
+                {
+                    ns5.UseMultimon = profile.UseMultimon;
+                }
+                catch
+                {
+                }
             }
 
             if (!string.IsNullOrEmpty(plainPassword))
@@ -356,8 +364,8 @@ namespace LiteRDP.Controls
             ApplyDeviceRedirection(profile, adv6, ns5);
             ApplyCameraRedirection(profile, GetOcx() as IMsRdpClientNonScriptable7);
 
-            client.ConnectingText = "Подключение к " + (string.IsNullOrWhiteSpace(profile.Name) ? host : profile.Name) + "...";
-            client.DisconnectedText = "Соединение закрыто";
+            client.ConnectingText = Loc.Tf("sess.connecting", string.IsNullOrWhiteSpace(profile.Name) ? host : profile.Name);
+            client.DisconnectedText = Loc.T("sess.ended");
             client.Connect();
         }
 

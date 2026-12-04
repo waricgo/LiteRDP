@@ -70,6 +70,9 @@ namespace LiteRDP.Models
         [DataMember(Order = 23)]
         public bool SmartSizing { get; set; }
 
+        [DataMember(Order = 24)]
+        public bool UseMultimon { get; set; }
+
         // --- Локальное окно на мониторе ---
 
         [DataMember(Order = 30)]
@@ -95,6 +98,12 @@ namespace LiteRDP.Models
 
         [DataMember(Order = 37)]
         public string WindowAspectRatio { get; set; }
+
+        [DataMember(Order = 38)]
+        public bool Borderless { get; set; }
+
+        [DataMember(Order = 39)]
+        public int WindowOpacity { get; set; }
 
         // --- Гибкий проброс устройств и ресурсов ---
 
@@ -209,6 +218,7 @@ namespace LiteRDP.Models
             RemoteHeight = 1080;
             ColorDepth = 32;
             SmartSizing = true;
+            UseMultimon = false;
 
             WindowWidth = 1280;
             WindowHeight = 720;
@@ -218,6 +228,8 @@ namespace LiteRDP.Models
             LockWindowSize = false;
             TopMost = false;
             WindowAspectRatio = "Auto";
+            Borderless = false;
+            WindowOpacity = 100;
 
             RedirectClipboard = true;
             AudioMode = 0;
@@ -271,6 +283,9 @@ namespace LiteRDP.Models
             if (WindowWidth < 160) WindowWidth = 1280;
             if (WindowHeight < 90) WindowHeight = 720;
             if (string.IsNullOrWhiteSpace(WindowAspectRatio)) WindowAspectRatio = "Auto";
+            if (WindowOpacity <= 0) WindowOpacity = 100;
+            if (WindowOpacity < 30) WindowOpacity = 30;
+            if (WindowOpacity > 100) WindowOpacity = 100;
 
             if (AudioMode < 0 || AudioMode > 2) AudioMode = 0;
             if (AudioQuality < 0 || AudioQuality > 2) AudioQuality = 0;
@@ -348,6 +363,7 @@ namespace LiteRDP.Models
             if (RedirectSmartCards) tags.Add(Loc.T("res.smartcards"));
             if (DeviceMode != ResourceRedirectMode.None || RedirectDynamicDevices) tags.Add("USB/PnP");
             if (CameraMode != ResourceRedirectMode.None) tags.Add(Loc.T("res.camera"));
+            if (UseMultimon) tags.Add(Loc.T("res.multimon"));
             if (Hypervisor != HypervisorType.None && (HyperVAutoStart || HyperVAutoDetectIp) && !string.IsNullOrWhiteSpace(HyperVVmName))
             {
                 tags.Add(GetHypervisorDisplayName());
@@ -377,6 +393,12 @@ namespace LiteRDP.Models
         [DataMember(Order = 5)]
         public string Language { get; set; }
 
+        [DataMember(Order = 6)]
+        public string Theme { get; set; }
+
+        [DataMember(Order = 7)]
+        public bool ShowGroups { get; set; }
+
         public AppConfig()
         {
             ApplyDefaults();
@@ -395,6 +417,8 @@ namespace LiteRDP.Models
             MainWindowHeight = 580;
             Profiles = new List<VmProfile>();
             Language = "";
+            Theme = "System";
+            ShowGroups = true;
         }
     }
 }

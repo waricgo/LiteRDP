@@ -4,10 +4,11 @@
 
 ### Privacy & Telemetry
 - **100% local execution:** LiteRDP does not collect telemetry, analytics, crash reports, or usage metrics.
-- **No external network connections:** The application only opens network connections to the RDP hosts you explicitly configure (and local WMI / hypervisor CLI tools when hypervisor integration is enabled).
+- **No background network connections:** The application only opens network connections to the RDP hosts you explicitly configure (including optional TCP reachability checks to those hosts), local WMI / hypervisor CLI tools when enabled, and `api.github.com` **only** when you explicitly click the **Updates** button.
 
 ### Credential Storage
 - **Local profiles (`connections.json` & local `.lrdp` files):** Passwords are encrypted using the native **Windows DPAPI** (`System.Security.Cryptography.ProtectedData`, `DataProtectionScope.CurrentUser`). Only your Windows user account on that specific machine can decrypt them.
+- **Encrypted Vault Backups (`.lrdpbak`):** Protected with your chosen master password using **PBKDF2-SHA1 (100,000 iterations)**, **AES-256-CBC** with a random 16-byte salt & IV, and **HMAC-SHA256** integrity verification. On import, credentials are immediately re-encrypted with local Windows DPAPI.
 - **Portable `.lrdp` files (`PORTABLE:` prefix):** When you explicitly export a profile using the *Portable* filter so it can be moved to another PC, LiteRDP encrypts the password with AES-256 and a random 16-byte IV using a key derived from an open-source constant in `StorageService.cs`. Because LiteRDP is open source, **portable `.lrdp` files protect only against casual plaintext viewing, not determined offline decryption**. Never publish `.lrdp` files containing real passwords or share them in untrusted public places.
 
 ### Permissions & Hyper-V Elevation
@@ -27,10 +28,11 @@ If you discover a security issue, please report it via [GitHub Security Advisori
 
 ### Приватность и телеметрия
 - **Полностью локальная работа:** LiteRDP не собирает телеметрию, аналитику, статистику использования или отчёты о сбоях.
-- **Никаких лишних сетевых запросов:** программа подключается только к тем RDP-адресам, которые вы указали сами.
+- **Никаких фоновых сетевых запросов:** программа подключается только к указанным вами RDP-адресам (включая проверку доступности их порта), локальным инструментам гипервизора и обращается к `api.github.com` **исключительно** при явном нажатии кнопки **«Обновления»**.
 
 ### Хранение паролей
 - **Локальный `connections.json` и обычные `.lrdp` файлы:** пароли шифруются встроенным криптопровайдером **Windows DPAPI** (`ProtectedData`, `DataProtectionScope.CurrentUser`) с привязкой к вашей учётной записи Windows на конкретном ПК.
+- **Зашифрованный бэкап (`.lrdpbak`):** защищается заданным вами мастер-паролем по схеме **PBKDF2-SHA1 (100 000 итераций)** + **AES-256-CBC** (случайные соль и IV 16 байт) + **HMAC-SHA256** для проверки целостности. При импорте на другом ПК пароли сразу перешифровываются локальным Windows DPAPI.
 - **Переносные `.lrdp` файлы (префикс `PORTABLE:`):** при выборе формата *«Переносной файл — для другого ПК»* пароль шифруется алгоритмом AES-256 со случайным 16-байтным IV и ключом из открытого кода `StorageService.cs`. Поскольку исходный код открыт, **переносной `.lrdp` защищает только от случайного прочтения текста, но не от расшифровки при наличии самого файла и исходников**. Не выкладывайте `.lrdp` файлы с реальными паролями в открытый доступ.
 
 ### Права доступа и Hyper-V
