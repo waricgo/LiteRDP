@@ -336,6 +336,11 @@ namespace LiteRDP
                 }
 
                 // 4b. Проверка HyperVService (список ВМ, выбор IPv4, проверка готовности TCP-порта).
+                if (!HyperVService.IsVmGuidName("12345678-1234-1234-1234-123456789abc")
+                    || HyperVService.IsVmGuidName(Environment.MachineName))
+                {
+                    throw new InvalidOperationException("IsVmGuidName check failed.");
+                }
                 bool hvDenied;
                 bool hvUnavailable;
                 List<string> hvVms = HyperVService.ListVmNames(out hvDenied, out hvUnavailable);

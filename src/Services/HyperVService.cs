@@ -29,6 +29,13 @@ namespace LiteRDP.Services
         private const string HyperVScopePath = @"\\.\root\virtualization\v2";
         private const string HyperVAdminsSid = "S-1-5-32-578";
 
+        public static bool IsVmGuidName(string systemName)
+        {
+            if (string.IsNullOrWhiteSpace(systemName)) return false;
+            Guid parsed;
+            return Guid.TryParse(systemName.Trim(), out parsed);
+        }
+
         public static List<string> ListVmNames(out bool accessDenied, out bool hyperVUnavailable)
         {
             accessDenied = false;
@@ -39,12 +46,15 @@ namespace LiteRDP.Services
             {
                 ManagementScope scope = new ManagementScope(HyperVScopePath);
                 scope.Connect();
-                ObjectQuery query = new ObjectQuery("SELECT ElementName FROM Msvm_ComputerSystem WHERE Caption = 'Virtual Machine'");
+                // На неанглоязычной Windows (напр. русской) Caption локализован ("Виртуальная машина"),
+                // а Name у всех ВМ Hyper-V всегда является GUID (в отличие от имени хоста ПК).
+                ObjectQuery query = new ObjectQuery("SELECT Name, ElementName FROM Msvm_ComputerSystem");
                 using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, query))
                 using (ManagementObjectCollection results = searcher.Get())
                 {
                     foreach (ManagementBaseObject obj in results)
                     {
+                        if (!IsVmGuidName(obj["Name"] as string)) continue;
                         string name = obj["ElementName"] as string;
                         if (!string.IsNullOrWhiteSpace(name))
                         {
@@ -409,13 +419,17 @@ namespace LiteRDP.Services
         {
             string escaped = vmName.Replace("\\", "\\\\").Replace("'", "\\'");
             ObjectQuery query = new ObjectQuery(
-                "SELECT * FROM Msvm_ComputerSystem WHERE Caption = 'Virtual Machine' AND ElementName = '" + escaped + "'");
+                "SELECT * FROM Msvm_ComputerSystem WHERE ElementName = '" + escaped + "'");
             using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(scope, query))
             using (ManagementObjectCollection results = searcher.Get())
             {
                 foreach (ManagementObject obj in results)
                 {
-                    return obj;
+                    if (IsVmGuidName(obj["Name"] as string))
+                    {
+                        return obj;
+                    }
+                    obj.Dispose();
                 }
             }
             return null;

@@ -334,7 +334,7 @@ namespace LiteRDP.Forms
             _btnRefreshHyperV.Click += delegate { RefreshHypervisorVmList(true); };
             grpHv.Controls.Add(_btnRefreshHyperV);
 
-            _chkHyperVAutoStart = new CheckBox
+            _chkHyperVAutoStart = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_hv_start"),
                 Font = new Font(Font, FontStyle.Bold),
@@ -343,7 +343,7 @@ namespace LiteRDP.Forms
             };
             grpHv.Controls.Add(_chkHyperVAutoStart);
 
-            _chkHyperVAutoIp = new CheckBox
+            _chkHyperVAutoIp = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_hv_ip"),
                 Location = new Point(405, 93),

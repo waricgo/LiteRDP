@@ -13,11 +13,44 @@ namespace LiteRDP.Controls
     public sealed class ThemedComboBox : ComboBox
     {
         private const int WM_PAINT = 0x000F;
+        private const int WM_CTLCOLOREDIT = 0x0133;
+        private const int WM_CTLCOLORSTATIC = 0x0138;
+
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr CreateSolidBrush(int crColor);
+
+        [DllImport("gdi32.dll")]
+        private static extern bool DeleteObject(IntPtr hObject);
+
+        [DllImport("gdi32.dll")]
+        private static extern int SetBkColor(IntPtr hdc, int crColor);
+
+        [DllImport("gdi32.dll")]
+        private static extern int SetTextColor(IntPtr hdc, int crColor);
+
+        private IntPtr _darkEditBrush;
+        private Color _darkEditBrushColor;
 
         public ThemedComboBox()
         {
             FlatStyle = FlatStyle.Flat;
             ItemHeight = 19;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (_darkEditBrush != IntPtr.Zero)
+            {
+                DeleteObject(_darkEditBrush);
+                _darkEditBrush = IntPtr.Zero;
+            }
+            base.Dispose(disposing);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate(true);
         }
 
         public new ComboBoxStyle DropDownStyle
@@ -91,6 +124,28 @@ namespace LiteRDP.Controls
 
         protected override void WndProc(ref Message m)
         {
+            if ((m.Msg == WM_CTLCOLORSTATIC || m.Msg == WM_CTLCOLOREDIT)
+                && DropDownStyle != ComboBoxStyle.DropDownList
+                && ThemeService.IsDark)
+            {
+                ThemePalette pal = ThemeService.Palette;
+                Color bg = Enabled ? pal.InputBg : pal.DisabledBg;
+                Color fg = Enabled ? pal.InputFg : pal.DisabledFg;
+                SetBkColor(m.WParam, ColorTranslator.ToWin32(bg));
+                SetTextColor(m.WParam, ColorTranslator.ToWin32(fg));
+                if (_darkEditBrush == IntPtr.Zero || _darkEditBrushColor != bg)
+                {
+                    if (_darkEditBrush != IntPtr.Zero)
+                    {
+                        DeleteObject(_darkEditBrush);
+                    }
+                    _darkEditBrush = CreateSolidBrush(ColorTranslator.ToWin32(bg));
+                    _darkEditBrushColor = bg;
+                }
+                m.Result = _darkEditBrush;
+                return;
+            }
+
             base.WndProc(ref m);
             if (m.Msg == WM_PAINT && IsHandleCreated)
             {
@@ -649,6 +704,56 @@ namespace LiteRDP.Controls
                     }
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// CheckBox с читаемой тёмной отрисовкой в неактивном (disabled) состоянии.
+    /// </summary>
+    public sealed class ThemedCheckBox : CheckBox
+    {
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            if (Enabled || !ThemeService.IsDark)
+            {
+                base.OnPaint(pevent);
+                return;
+            }
+
+            ThemePalette p = ThemeService.Palette;
+            Color bg = Parent != null ? Parent.BackColor : p.WindowBg;
+            using (SolidBrush bgBr = new SolidBrush(bg))
+            {
+                pevent.Graphics.FillRectangle(bgBr, ClientRectangle);
+            }
+
+            int boxSize = 13;
+            int boxY = Math.Max(0, (Height - boxSize) / 2);
+            Rectangle boxRect = new Rectangle(0, boxY, boxSize, boxSize);
+            using (SolidBrush boxBg = new SolidBrush(p.DisabledBg))
+            using (Pen boxBorder = new Pen(p.DisabledBorder))
+            {
+                pevent.Graphics.FillRectangle(boxBg, boxRect);
+                pevent.Graphics.DrawRectangle(boxBorder, boxRect.X, boxRect.Y, boxSize - 1, boxSize - 1);
+            }
+
+            if (Checked)
+            {
+                using (Pen checkPen = new Pen(p.DisabledFg, 1.8f))
+                {
+                    pevent.Graphics.DrawLines(checkPen, new Point[]
+                    {
+                        new Point(boxRect.Left + 3, boxRect.Top + 6),
+                        new Point(boxRect.Left + 5, boxRect.Top + 9),
+                        new Point(boxRect.Left + 10, boxRect.Top + 4)
+                    });
+                }
+            }
+
+            Rectangle textRect = new Rectangle(18, 0, Math.Max(0, Width - 18), Height);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
+            if (!UseMnemonic) flags |= TextFormatFlags.NoPrefix;
+            TextRenderer.DrawText(pevent.Graphics, Text, Font, textRect, p.DisabledFg, flags);
         }
     }
 }
