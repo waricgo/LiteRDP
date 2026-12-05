@@ -129,7 +129,8 @@ namespace LiteRDP
 
                 if (string.Equals(args[0], "--capture-screenshots", StringComparison.OrdinalIgnoreCase) && args.Length > 1)
                 {
-                    return CaptureDemoScreenshots(args[1]);
+                    string auditDir = args.Length > 2 ? args[2] : null;
+                    return CaptureDemoScreenshots(args[1], auditDir);
                 }
 
                 if (string.Equals(args[0], "--connect", StringComparison.OrdinalIgnoreCase) && args.Length > 1)
@@ -590,7 +591,7 @@ namespace LiteRDP
             return passed ? 0 : 1;
         }
 
-        private static int CaptureDemoScreenshots(string outDir)
+        private static int CaptureDemoScreenshots(string outDir, string auditDir)
         {
             try
             {
@@ -748,7 +749,41 @@ namespace LiteRDP
                         Application.DoEvents();
 
                         SaveWindowPng(ed, Path.Combine(outDir, "settings-dark.png"));
+
+                        if (!string.IsNullOrWhiteSpace(auditDir))
+                        {
+                            Directory.CreateDirectory(auditDir);
+                            ed.SelectTab(0);
+                            ed.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(ed, Path.Combine(auditDir, "settings-conn-dark.png"));
+
+                            ed.SelectTab(2);
+                            ed.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(ed, Path.Combine(auditDir, "settings-dev-dark.png"));
+                        }
                         ed.Close();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(auditDir))
+                    {
+                        using (BackupPasswordDialog bak = new BackupPasswordDialog(true))
+                        {
+                            bak.StartPosition = FormStartPosition.Manual;
+                            bak.Location = new Point(100, 100);
+                            bak.Show();
+                            bak.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(bak, Path.Combine(auditDir, "backup-dark.png"));
+                            bak.Close();
+                        }
                     }
                 }
                 finally

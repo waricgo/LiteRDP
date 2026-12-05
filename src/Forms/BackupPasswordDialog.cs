@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using LiteRDP.Controls;
 using LiteRDP.Services;
 
 namespace LiteRDP.Forms
@@ -65,8 +66,10 @@ namespace LiteRDP.Forms
             {
                 Location = new Point(160, y),
                 Size = new Size(254, 25),
+                BorderStyle = BorderStyle.FixedSingle,
                 UseSystemPasswordChar = true
             };
+            DarkBorderHelper.Attach(_txtPass);
             Controls.Add(_txtPass);
             y += 34;
 
@@ -84,8 +87,10 @@ namespace LiteRDP.Forms
                 {
                     Location = new Point(160, y),
                     Size = new Size(254, 25),
+                    BorderStyle = BorderStyle.FixedSingle,
                     UseSystemPasswordChar = true
                 };
+                DarkBorderHelper.Attach(_txtConfirm);
                 Controls.Add(_txtConfirm);
                 y += 34;
             }
@@ -105,7 +110,7 @@ namespace LiteRDP.Forms
             Controls.Add(_chkShow);
             y += 36;
 
-            Button btnOk = new Button
+            Button btnOk = new ThemedButton
             {
                 Text = Loc.T("ed.btn_save"),
                 Tag = "theme:primary",
@@ -117,7 +122,7 @@ namespace LiteRDP.Forms
             btnOk.FlatAppearance.BorderSize = 0;
             btnOk.Click += OnOkClick;
 
-            Button btnCancel = new Button
+            Button btnCancel = new ThemedButton
             {
                 Text = Loc.T("ed.btn_cancel"),
                 Location = new Point(314, y),

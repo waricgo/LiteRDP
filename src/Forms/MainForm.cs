@@ -6,6 +6,7 @@ using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using LiteRDP.Controls;
 using LiteRDP.Models;
 using LiteRDP.Services;
 
@@ -25,21 +26,22 @@ namespace LiteRDP.Forms
         private Panel _filterBar;
         private Panel _hintBar;
         private TextBox _txtSearch;
-        private ComboBox _cmbGroupFilter;
+        private ThemedComboBox _cmbGroupFilter;
         private Button _btnOpenGroup;
         private CheckBox _chkGroupView;
         private Button _btnPing;
         private Button _btnBackup;
         private Button _btnUpdates;
-        private ComboBox _cmbTheme;
+        private ThemedComboBox _cmbTheme;
         private Label _lblThemeCaption;
-        private ComboBox _cmbLanguage;
+        private ThemedComboBox _cmbLanguage;
         private Label _lblLangCaption;
         private bool _suppressLangChange;
         private bool _suppressThemeChange;
         private bool _suppressGroupChange;
 
         private ListView _listView;
+        private DarkListHeaderPainter _headerPainter;
         private Button _btnConnect;
         private Button _btnAdd;
         private Button _btnEdit;
@@ -229,7 +231,7 @@ namespace LiteRDP.Forms
                 Width = 104,
                 Padding = new Padding(6, 3, 0, 2)
             };
-            _cmbTheme = new ComboBox
+            _cmbTheme = new ThemedComboBox
             {
                 Dock = DockStyle.Top,
                 DropDownStyle = ComboBoxStyle.DropDownList
@@ -253,7 +255,7 @@ namespace LiteRDP.Forms
                 Width = 124,
                 Padding = new Padding(8, 3, 0, 2)
             };
-            _cmbLanguage = new ComboBox
+            _cmbLanguage = new ThemedComboBox
             {
                 Dock = DockStyle.Top,
                 DropDownStyle = ComboBoxStyle.DropDownList
@@ -300,7 +302,7 @@ namespace LiteRDP.Forms
                 FlowDirection = FlowDirection.LeftToRight
             };
 
-            _cmbGroupFilter = new ComboBox
+            _cmbGroupFilter = new ThemedComboBox
             {
                 Width = 148,
                 DropDownStyle = ComboBoxStyle.DropDownList,
@@ -311,7 +313,7 @@ namespace LiteRDP.Forms
                 if (!_suppressGroupChange) RefreshProfilesView();
             };
 
-            _btnOpenGroup = new Button
+            _btnOpenGroup = new ThemedButton
             {
                 Width = 152,
                 Height = 25,
@@ -338,8 +340,10 @@ namespace LiteRDP.Forms
             _txtSearch = new TextBox
             {
                 Width = 195,
+                BorderStyle = BorderStyle.FixedSingle,
                 Margin = new Padding(0, 1, 0, 0)
             };
+            DarkBorderHelper.Attach(_txtSearch);
             _txtSearch.TextChanged += delegate { RefreshProfilesView(); };
             _txtSearch.HandleCreated += delegate { UpdateSearchPlaceholder(); };
             BindHintEvents(_txtSearch, "main.search.hint");
@@ -357,7 +361,7 @@ namespace LiteRDP.Forms
                 FlowDirection = FlowDirection.LeftToRight
             };
 
-            _btnPing = new Button
+            _btnPing = new ThemedButton
             {
                 Width = 84,
                 Height = 25,
@@ -368,7 +372,7 @@ namespace LiteRDP.Forms
             _btnPing.Click += delegate { RunReachabilityScan(); };
             BindHintEvents(_btnPing, "main.btn_ping.hint");
 
-            _btnBackup = new Button
+            _btnBackup = new ThemedButton
             {
                 Width = 92,
                 Height = 25,
@@ -379,7 +383,7 @@ namespace LiteRDP.Forms
             _btnBackup.Click += OnBackupButtonClick;
             BindHintEvents(_btnBackup, "main.btn_backup.hint");
 
-            _btnUpdates = new Button
+            _btnUpdates = new ThemedButton
             {
                 Width = 104,
                 Height = 25,
@@ -418,13 +422,19 @@ namespace LiteRDP.Forms
                 Dock = DockStyle.Fill,
                 View = View.Details,
                 FullRowSelect = true,
-                GridLines = true,
+                GridLines = false,
                 MultiSelect = true,
                 HideSelection = false,
                 BorderStyle = BorderStyle.None,
                 OwnerDraw = true
             };
             EnableDoubleBuffering(_listView);
+            _headerPainter = new DarkListHeaderPainter(_listView);
+            _listView.HandleCreated += delegate
+            {
+                ThemeService.ApplyNativeControlTheme(_listView.Handle, ThemeService.IsDark, "DarkMode_Explorer");
+                if (_headerPainter != null) _headerPainter.AttachToHeader();
+            };
 
             _listView.Columns.Add(Loc.T("col.name"), 145);
             _listView.Columns.Add(Loc.T("col.group"), 82);
@@ -559,13 +569,24 @@ namespace LiteRDP.Forms
             _txtSearch.ForeColor = p.InputFg;
             _cmbGroupFilter.BackColor = p.InputBg;
             _cmbGroupFilter.ForeColor = p.InputFg;
+            _cmbGroupFilter.RefreshTheme();
             _cmbTheme.BackColor = p.InputBg;
             _cmbTheme.ForeColor = p.InputFg;
+            _cmbTheme.RefreshTheme();
             _cmbLanguage.BackColor = p.InputBg;
             _cmbLanguage.ForeColor = p.InputFg;
+            _cmbLanguage.RefreshTheme();
 
             _listView.BackColor = p.ListBg;
             _listView.ForeColor = p.ListFg;
+            if (_listView.IsHandleCreated)
+            {
+                ThemeService.ApplyNativeControlTheme(_listView.Handle, p.IsDark, "DarkMode_Explorer");
+            }
+            if (_headerPainter != null)
+            {
+                _headerPainter.RefreshHeader();
+            }
 
             ThemeService.ApplyToStatusStrip(_statusStrip);
             if (_listView.ContextMenuStrip != null)
@@ -573,6 +594,8 @@ namespace LiteRDP.Forms
                 ThemeService.ApplyToContextMenu(_listView.ContextMenuStrip);
             }
 
+            _txtSearch.Invalidate(true);
+            _listView.Invalidate(true);
             RefreshProfilesView();
         }
 
@@ -731,7 +754,7 @@ namespace LiteRDP.Forms
                 Margin = new Padding(0, 0, 6, 0)
             };
 
-            Button btn = new Button
+            Button btn = new ThemedButton
             {
                 Text = Loc.T(textKey),
                 Width = width,
@@ -924,7 +947,24 @@ namespace LiteRDP.Forms
 
         private void OnListDrawColumnHeader(object sender, DrawListViewColumnHeaderEventArgs e)
         {
-            e.DrawDefault = true;
+            ThemePalette pal = ThemeService.Palette;
+            using (SolidBrush bg = new SolidBrush(pal.HeaderBg))
+            {
+                e.Graphics.FillRectangle(bg, e.Bounds);
+            }
+            using (Pen borderPen = new Pen(pal.BorderColor))
+            {
+                e.Graphics.DrawLine(borderPen, e.Bounds.Right - 1, e.Bounds.Top + 3, e.Bounds.Right - 1, e.Bounds.Bottom - 4);
+                e.Graphics.DrawLine(borderPen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+            }
+            Rectangle textRect = new Rectangle(e.Bounds.Left + 6, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 10), e.Bounds.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.Header.Text,
+                _listView.Font,
+                textRect,
+                pal.HeaderFg,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
         private void OnListDrawItem(object sender, DrawListViewItemEventArgs e)
@@ -941,6 +981,13 @@ namespace LiteRDP.Forms
             using (SolidBrush bgBrush = new SolidBrush(rowBg))
             {
                 e.Graphics.FillRectangle(bgBrush, e.Bounds);
+            }
+            if (!selected)
+            {
+                using (Pen divPen = new Pen(pal.RowDivider))
+                {
+                    e.Graphics.DrawLine(divPen, e.Bounds.Left, e.Bounds.Bottom - 1, e.Bounds.Right, e.Bounds.Bottom - 1);
+                }
             }
 
             if (e.ColumnIndex == 8)

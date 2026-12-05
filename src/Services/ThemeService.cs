@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using LiteRDP.Controls;
 using Microsoft.Win32;
 
 namespace LiteRDP.Services
@@ -15,11 +16,17 @@ namespace LiteRDP.Services
         public Color FilterBarBg;
         public Color HintBg;
         public Color HintFg;
+        public Color HeaderBg;
+        public Color HeaderFg;
+        public Color RowDivider;
         public Color InputBg;
         public Color InputFg;
         public Color ButtonBg;
         public Color ButtonFg;
         public Color ButtonBorder;
+        public Color DisabledBg;
+        public Color DisabledFg;
+        public Color DisabledBorder;
         public Color PrimaryBg;
         public Color PrimaryFg;
         public Color TileBg;
@@ -38,7 +45,8 @@ namespace LiteRDP.Services
     }
 
     /// <summary>
-    /// Управление темой интерфейса (System / Light / Dark) и нативной тёмной шапкой окон Windows 10/11.
+    /// Управление темой интерфейса (System / Light / Dark), нативной тёмной шапкой окон Windows 10/11
+    /// и тёмной темой системных контролов (uxtheme.dll).
     /// </summary>
     public static class ThemeService
     {
@@ -47,6 +55,32 @@ namespace LiteRDP.Services
 
         [DllImport("dwmapi.dll")]
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string pszSubAppName, string pszSubIdList);
+
+        [DllImport("uxtheme.dll", EntryPoint = "#135")]
+        private static extern int SetPreferredAppMode(int preferredAppMode);
+
+        [DllImport("uxtheme.dll", EntryPoint = "#136")]
+        private static extern void FlushMenuThemes();
+
+        private static int _lastAppMode = -1;
+
+        public static void SyncPreferredAppMode()
+        {
+            int desired = IsDark ? 2 : 3; // 2 = ForceDark, 3 = ForceLight
+            if (_lastAppMode == desired) return;
+            _lastAppMode = desired;
+            try
+            {
+                SetPreferredAppMode(desired);
+                FlushMenuThemes();
+            }
+            catch
+            {
+            }
+        }
 
         private static readonly ThemePalette LightPalette = new ThemePalette
         {
@@ -57,11 +91,17 @@ namespace LiteRDP.Services
             FilterBarBg = Color.FromArgb(248, 250, 252),
             HintBg = Color.FromArgb(237, 243, 252),
             HintFg = Color.FromArgb(40, 62, 95),
+            HeaderBg = Color.FromArgb(241, 244, 248),
+            HeaderFg = Color.FromArgb(59, 70, 86),
+            RowDivider = Color.FromArgb(234, 238, 244),
             InputBg = Color.White,
             InputFg = Color.FromArgb(25, 30, 38),
             ButtonBg = Color.FromArgb(236, 240, 245),
             ButtonFg = Color.FromArgb(30, 35, 42),
             ButtonBorder = Color.FromArgb(215, 220, 228),
+            DisabledBg = Color.FromArgb(238, 241, 246),
+            DisabledFg = Color.FromArgb(150, 158, 170),
+            DisabledBorder = Color.FromArgb(220, 224, 232),
             PrimaryBg = Color.FromArgb(25, 118, 210),
             PrimaryFg = Color.White,
             TileBg = Color.FromArgb(230, 242, 255),
@@ -76,7 +116,7 @@ namespace LiteRDP.Services
             OfflineFg = Color.FromArgb(130, 140, 152),
             StatusBg = Color.FromArgb(238, 242, 247),
             StatusFg = Color.FromArgb(45, 55, 70),
-            BorderColor = Color.FromArgb(218, 224, 232)
+            BorderColor = Color.FromArgb(214, 220, 229)
         };
 
         private static readonly ThemePalette DarkPalette = new ThemePalette
@@ -86,13 +126,19 @@ namespace LiteRDP.Services
             SurfaceBg = Color.FromArgb(32, 36, 44),
             ToolbarBg = Color.FromArgb(30, 34, 42),
             FilterBarBg = Color.FromArgb(26, 30, 37),
-            HintBg = Color.FromArgb(32, 43, 58),
+            HintBg = Color.FromArgb(30, 41, 56),
             HintFg = Color.FromArgb(174, 206, 248),
-            InputBg = Color.FromArgb(42, 47, 56),
+            HeaderBg = Color.FromArgb(31, 35, 43),
+            HeaderFg = Color.FromArgb(188, 198, 214),
+            RowDivider = Color.FromArgb(39, 44, 54),
+            InputBg = Color.FromArgb(38, 43, 52),
             InputFg = Color.FromArgb(234, 238, 244),
-            ButtonBg = Color.FromArgb(45, 50, 60),
+            ButtonBg = Color.FromArgb(44, 49, 59),
             ButtonFg = Color.FromArgb(232, 236, 242),
-            ButtonBorder = Color.FromArgb(66, 73, 86),
+            ButtonBorder = Color.FromArgb(64, 71, 84),
+            DisabledBg = Color.FromArgb(34, 38, 46),
+            DisabledFg = Color.FromArgb(110, 119, 135),
+            DisabledBorder = Color.FromArgb(50, 56, 68),
             PrimaryBg = Color.FromArgb(37, 128, 222),
             PrimaryFg = Color.White,
             TileBg = Color.FromArgb(34, 56, 84),
@@ -100,14 +146,14 @@ namespace LiteRDP.Services
             DangerFg = Color.FromArgb(248, 122, 122),
             TextPrimary = Color.FromArgb(234, 238, 244),
             TextMuted = Color.FromArgb(154, 164, 178),
-            ListBg = Color.FromArgb(28, 31, 38),
+            ListBg = Color.FromArgb(24, 27, 33),
             ListFg = Color.FromArgb(232, 236, 242),
             OpenRowFg = Color.FromArgb(116, 184, 255),
             OnlineFg = Color.FromArgb(88, 214, 134),
             OfflineFg = Color.FromArgb(136, 145, 160),
-            StatusBg = Color.FromArgb(22, 25, 31),
+            StatusBg = Color.FromArgb(21, 24, 30),
             StatusFg = Color.FromArgb(182, 190, 204),
-            BorderColor = Color.FromArgb(56, 62, 74)
+            BorderColor = Color.FromArgb(54, 60, 72)
         };
 
         private static string _currentMode = "System";
@@ -144,11 +190,13 @@ namespace LiteRDP.Services
         public static void SetTheme(string mode)
         {
             string normalized = NormalizeMode(mode);
-            if (string.Equals(_currentMode, normalized, StringComparison.OrdinalIgnoreCase))
+            bool changed = !string.Equals(_currentMode, normalized, StringComparison.OrdinalIgnoreCase);
+            _currentMode = normalized;
+            SyncPreferredAppMode();
+            if (!changed)
             {
                 return;
             }
-            _currentMode = normalized;
             EventHandler handler = ThemeChanged;
             if (handler != null)
             {
@@ -194,13 +242,27 @@ namespace LiteRDP.Services
             }
         }
 
+        public static void ApplyNativeControlTheme(IntPtr hwnd, bool dark, string darkSubApp)
+        {
+            if (hwnd == IntPtr.Zero) return;
+            SyncPreferredAppMode();
+            try
+            {
+                string sub = dark ? (string.IsNullOrEmpty(darkSubApp) ? "DarkMode_Explorer" : darkSubApp) : "Explorer";
+                SetWindowTheme(hwnd, sub, null);
+            }
+            catch
+            {
+            }
+        }
+
         public static void ApplyToContextMenu(ContextMenuStrip menu)
         {
             if (menu == null) return;
             ThemePalette p = Palette;
             if (p.IsDark)
             {
-                menu.Renderer = new ToolStripProfessionalRenderer(new DarkMenuColorTable(p));
+                menu.Renderer = new ThemedToolStripRenderer(p);
                 menu.BackColor = p.SurfaceBg;
                 menu.ForeColor = p.TextPrimary;
             }
@@ -222,9 +284,7 @@ namespace LiteRDP.Services
             ThemePalette p = Palette;
             strip.BackColor = p.StatusBg;
             strip.ForeColor = p.StatusFg;
-            strip.Renderer = p.IsDark
-                ? new ToolStripProfessionalRenderer(new DarkMenuColorTable(p))
-                : new ToolStripProfessionalRenderer();
+            strip.Renderer = new ThemedToolStripRenderer(p);
             foreach (ToolStripItem item in strip.Items)
             {
                 item.ForeColor = p.StatusFg;
@@ -245,6 +305,7 @@ namespace LiteRDP.Services
                 ApplyDarkTitleBar(form.Handle, p.IsDark);
             }
             ApplyToChildren(form.Controls, p);
+            form.Invalidate(true);
         }
 
         private static void ApplyToChildren(Control.ControlCollection controls, ThemePalette p)
@@ -259,12 +320,34 @@ namespace LiteRDP.Services
                     continue;
                 }
 
+                TabControl tc = ctrl as TabControl;
+                if (tc != null)
+                {
+                    tc.BackColor = p.WindowBg;
+                    tc.ForeColor = p.TextPrimary;
+                    ApplyToChildren(tc.Controls, p);
+                    tc.Invalidate();
+                    continue;
+                }
+
                 TabPage tp = ctrl as TabPage;
                 if (tp != null)
                 {
                     tp.UseVisualStyleBackColor = false;
                     tp.BackColor = p.WindowBg;
                     tp.ForeColor = p.TextPrimary;
+                    if (tp.IsHandleCreated)
+                    {
+                        ApplyNativeControlTheme(tp.Handle, p.IsDark, "DarkMode_Explorer");
+                    }
+                    else
+                    {
+                        TabPage capturedTp = tp;
+                        capturedTp.HandleCreated += delegate
+                        {
+                            ApplyNativeControlTheme(capturedTp.Handle, IsDark, "DarkMode_Explorer");
+                        };
+                    }
                     ApplyToChildren(tp.Controls, p);
                     continue;
                 }
@@ -275,22 +358,42 @@ namespace LiteRDP.Services
                     gb.BackColor = p.WindowBg;
                     gb.ForeColor = p.TextPrimary;
                     ApplyToChildren(gb.Controls, p);
+                    gb.Invalidate();
                     continue;
                 }
 
                 TextBox tb = ctrl as TextBox;
                 if (tb != null)
                 {
+                    tb.BorderStyle = BorderStyle.FixedSingle;
                     tb.BackColor = p.InputBg;
                     tb.ForeColor = p.InputFg;
+                    DarkBorderHelper.Attach(tb);
+                    if (tb.IsHandleCreated) ApplyNativeControlTheme(tb.Handle, p.IsDark, "DarkMode_Explorer");
+                    continue;
+                }
+
+                ThemedNumericUpDown tnud = ctrl as ThemedNumericUpDown;
+                if (tnud != null)
+                {
+                    tnud.RefreshTheme();
                     continue;
                 }
 
                 NumericUpDown nud = ctrl as NumericUpDown;
                 if (nud != null)
                 {
+                    nud.BorderStyle = BorderStyle.FixedSingle;
                     nud.BackColor = p.InputBg;
                     nud.ForeColor = p.InputFg;
+                    DarkBorderHelper.Attach(nud);
+                    continue;
+                }
+
+                ThemedComboBox tcb = ctrl as ThemedComboBox;
+                if (tcb != null)
+                {
+                    tcb.RefreshTheme();
                     continue;
                 }
 
@@ -299,14 +402,18 @@ namespace LiteRDP.Services
                 {
                     cb.BackColor = p.InputBg;
                     cb.ForeColor = p.InputFg;
+                    if (cb.IsHandleCreated) ApplyNativeControlTheme(cb.Handle, p.IsDark, "DarkMode_CFD");
                     continue;
                 }
 
                 CheckedListBox clb = ctrl as CheckedListBox;
                 if (clb != null)
                 {
+                    clb.BorderStyle = BorderStyle.FixedSingle;
                     clb.BackColor = p.InputBg;
                     clb.ForeColor = p.InputFg;
+                    DarkBorderHelper.Attach(clb);
+                    if (clb.IsHandleCreated) ApplyNativeControlTheme(clb.Handle, p.IsDark, "DarkMode_Explorer");
                     continue;
                 }
 
@@ -349,11 +456,53 @@ namespace LiteRDP.Services
             }
         }
 
-        private sealed class DarkMenuColorTable : ProfessionalColorTable
+        private sealed class ThemedToolStripRenderer : ToolStripProfessionalRenderer
         {
             private readonly ThemePalette _p;
 
-            public DarkMenuColorTable(ThemePalette p)
+            public ThemedToolStripRenderer(ThemePalette p)
+                : base(new ThemedMenuColorTable(p))
+            {
+                _p = p;
+                RoundedEdges = false;
+            }
+
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                if (e.ToolStrip is StatusStrip)
+                {
+                    using (Pen pen = new Pen(_p.BorderColor, 1f))
+                    {
+                        e.Graphics.DrawLine(pen, 0, 0, e.ToolStrip.Width, 0);
+                    }
+                    return;
+                }
+                if (e.ToolStrip is ToolStripDropDown)
+                {
+                    using (Pen pen = new Pen(_p.BorderColor, 1f))
+                    {
+                        e.Graphics.DrawRectangle(pen, 0, 0, Math.Max(0, e.ToolStrip.Width - 1), Math.Max(0, e.ToolStrip.Height - 1));
+                    }
+                    return;
+                }
+                base.OnRenderToolStripBorder(e);
+            }
+
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+            {
+                if (_p.IsDark)
+                {
+                    e.TextColor = e.Item.Enabled ? _p.TextPrimary : _p.DisabledFg;
+                }
+                base.OnRenderItemText(e);
+            }
+        }
+
+        private sealed class ThemedMenuColorTable : ProfessionalColorTable
+        {
+            private readonly ThemePalette _p;
+
+            public ThemedMenuColorTable(ThemePalette p)
             {
                 _p = p;
             }
@@ -364,7 +513,7 @@ namespace LiteRDP.Services
             public override Color ImageMarginGradientEnd { get { return _p.SurfaceBg; } }
             public override Color MenuBorder { get { return _p.BorderColor; } }
             public override Color MenuItemBorder { get { return _p.PrimaryBg; } }
-            public override Color MenuItemSelected { get { return Color.FromArgb(46, 62, 84); } }
+            public override Color MenuItemSelected { get { return _p.IsDark ? Color.FromArgb(46, 62, 84) : Color.FromArgb(224, 238, 255); } }
             public override Color SeparatorDark { get { return _p.BorderColor; } }
             public override Color SeparatorLight { get { return _p.BorderColor; } }
             public override Color StatusStripGradientBegin { get { return _p.StatusBg; } }
