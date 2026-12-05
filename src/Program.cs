@@ -200,8 +200,15 @@ namespace LiteRDP
                     c8.AdvancedSettings6.RedirectClipboard = true;
                     c8.AdvancedSettings6.AudioRedirectionMode = 0;
                     c8.AdvancedSettings8.AudioCaptureRedirectionMode = true;
-                    log.AppendLine(string.Format("COM OK: IMsRdpClient9={0}, Desktop={1}x{2}, SmartSizing={3}, BgInput={4}",
-                        c9 != null, c8.DesktopWidth, c8.DesktopHeight, c8.AdvancedSettings7.SmartSizing, c8.AdvancedSettings2.allowBackgroundInput));
+                    string defaultConnStatus = c8.ConnectedStatusText;
+                    c8.ConnectedStatusText = "";
+                    if (!string.IsNullOrEmpty(c8.ConnectedStatusText))
+                    {
+                        throw new InvalidOperationException("Failed to clear ConnectedStatusText.");
+                    }
+                    rdp.SuppressBuiltInStatusOverlay();
+                    log.AppendLine(string.Format("COM OK: IMsRdpClient9={0}, Desktop={1}x{2}, SmartSizing={3}, BgInput={4}, ClearedStatus='{5}'",
+                        c9 != null, c8.DesktopWidth, c8.DesktopHeight, c8.AdvancedSettings7.SmartSizing, c8.AdvancedSettings2.allowBackgroundInput, defaultConnStatus ?? ""));
                 }
 
                 // 2. Проверка сканера локальных дисков и устройств.

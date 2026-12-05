@@ -87,6 +87,8 @@ namespace LiteRDP.Controls
         private const int WM_MOUSEACTIVATE = 0x0021;
         private const int WM_INPUTLANGCHANGE = 0x0051;
         private const int WM_MOUSEMOVE = 0x0200;
+        private const int SW_HIDE = 0;
+        private const int TTM_POP = 0x041C;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct POINT
@@ -95,16 +97,46 @@ namespace LiteRDP.Controls
             public int Y;
         }
 
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left;
+            public int Top;
+            public int Right;
+            public int Bottom;
+        }
+
         private delegate bool EnumChildProc(IntPtr hwnd, IntPtr lParam);
 
         [DllImport("user32.dll")]
         private static extern bool EnumChildWindows(IntPtr hWndParent, EnumChildProc lpEnumFunc, IntPtr lParam);
 
         [DllImport("user32.dll")]
+        private static extern bool EnumThreadWindows(uint dwThreadId, EnumChildProc lpfn, IntPtr lParam);
+
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
+
+        [DllImport("user32.dll")]
         private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+
+        [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
 
         [DllImport("user32.dll")]
         private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
@@ -342,12 +374,15 @@ namespace LiteRDP.Controls
                 ns5.WarnAboutSendingCredentials = false;
                 ns5.PromptForCredentials = false;
                 ns5.ConnectionBarText = string.IsNullOrWhiteSpace(profile.Name) ? host : profile.Name;
-                try
+                if (profile.UseMultimon)
                 {
-                    ns5.UseMultimon = profile.UseMultimon;
-                }
-                catch
-                {
+                    try
+                    {
+                        ns5.UseMultimon = true;
+                    }
+                    catch
+                    {
+                    }
                 }
             }
 
@@ -364,9 +399,134 @@ namespace LiteRDP.Controls
             ApplyDeviceRedirection(profile, adv6, ns5);
             ApplyCameraRedirection(profile, GetOcx() as IMsRdpClientNonScriptable7);
 
-            client.ConnectingText = Loc.Tf("sess.connecting", string.IsNullOrWhiteSpace(profile.Name) ? host : profile.Name);
-            client.DisconnectedText = Loc.T("sess.ended");
+            // Сбрасываем встроенные статусные подписи mstscax (у LiteRDP свой оверлей),
+            // чтобы нативная табличка «Подключено» / "Connected" не зависала в левом верхнем углу.
+            try { client.ConnectingText = ""; } catch { }
+            try { client.DisconnectedText = ""; } catch { }
+            try { client.ConnectedStatusText = ""; } catch { }
             client.Connect();
+        }
+
+        /// <summary>
+        /// Убирает встроенную нативную плашку/подсказку mstscax («Подключено» / "Connected"),
+        /// если Windows/ActiveX отрисовала её поверх левого верхнего угла сессии.
+        /// </summary>
+        public void SuppressBuiltInStatusOverlay()
+        {
+            if (!IsHandleCreated) return;
+
+            try
+            {
+                IMsRdpClient8 c = Client;
+                if (c != null)
+                {
+                    c.ConnectedStatusText = "";
+                }
+            }
+            catch
+            {
+            }
+
+            RECT hostRect;
+            bool hasHostRect = GetWindowRect(Handle, out hostRect);
+
+            try
+            {
+                EnumChildWindows(Handle, delegate(IntPtr child, IntPtr lp)
+                {
+                    if (!IsWindowVisible(child)) return true;
+
+                    StringBuilder clsSb = new StringBuilder(64);
+                    GetClassName(child, clsSb, clsSb.Capacity);
+                    string cls = clsSb.ToString();
+
+                    if (IsCoreRdpWindowClass(cls)) return true;
+
+                    RECT cr;
+                    if (!GetWindowRect(child, out cr)) return true;
+                    int w = cr.Right - cr.Left;
+                    int h = cr.Bottom - cr.Top;
+                    if (w <= 0 || h <= 0 || w > 340 || h > 90) return true;
+
+                    StringBuilder txtSb = new StringBuilder(128);
+                    GetWindowText(child, txtSb, txtSb.Capacity);
+                    string txt = txtSb.ToString().Trim();
+
+                    bool isStatusClass = string.Equals(cls, "Static", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(cls, "msctls_statusbar32", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(cls, "tooltips_class32", StringComparison.OrdinalIgnoreCase);
+
+                    bool isConnectedText = string.Equals(txt, "Подключено", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(txt, "Connected", StringComparison.OrdinalIgnoreCase);
+
+                    if (isStatusClass || isConnectedText)
+                    {
+                        ShowWindow(child, SW_HIDE);
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                uint tid = GetCurrentThreadId();
+                EnumThreadWindows(tid, delegate(IntPtr hwnd, IntPtr lp)
+                {
+                    if (!IsWindowVisible(hwnd)) return true;
+                    StringBuilder clsSb = new StringBuilder(64);
+                    GetClassName(hwnd, clsSb, clsSb.Capacity);
+                    string cls = clsSb.ToString();
+                    if (!string.Equals(cls, "tooltips_class32", StringComparison.OrdinalIgnoreCase)) return true;
+
+                    StringBuilder txtSb = new StringBuilder(128);
+                    GetWindowText(hwnd, txtSb, txtSb.Capacity);
+                    string txt = txtSb.ToString().Trim();
+
+                    bool nearTopLeft = false;
+                    RECT tr;
+                    if (hasHostRect && GetWindowRect(hwnd, out tr))
+                    {
+                        nearTopLeft = Math.Abs(tr.Left - hostRect.Left) <= 30
+                            && Math.Abs(tr.Top - hostRect.Top) <= 30;
+                    }
+
+                    if (nearTopLeft
+                        || string.Equals(txt, "Подключено", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(txt, "Connected", StringComparison.OrdinalIgnoreCase))
+                    {
+                        SendMessage(hwnd, TTM_POP, IntPtr.Zero, IntPtr.Zero);
+                        ShowWindow(hwnd, SW_HIDE);
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                Invalidate(true);
+                Update();
+            }
+            catch
+            {
+            }
+        }
+
+        private static bool IsCoreRdpWindowClass(string cls)
+        {
+            if (string.IsNullOrEmpty(cls)) return false;
+            return string.Equals(cls, "TscShellContainerClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "UIMainClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "UIContainerClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "IHWindowClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "OPContainerClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "OPWindowClass", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(cls, "BBar", StringComparison.OrdinalIgnoreCase);
         }
 
         private static void ApplyDriveRedirection(

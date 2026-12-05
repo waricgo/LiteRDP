@@ -112,6 +112,8 @@ namespace LiteRDP.Forms
         private string _tempTitleSuffix;
         private string _activeHost;
         private System.Windows.Forms.Timer _titleFlashTimer;
+        private System.Windows.Forms.Timer _statusCleanupTimer;
+        private int _statusCleanupTicks;
 
         public VmProfile Profile
         {
@@ -198,7 +200,10 @@ namespace LiteRDP.Forms
             FormBorderStyle = _isBorderless ? FormBorderStyle.None : FormBorderStyle.Sizable;
             MaximizeBox = !_isSizeLocked;
             TopMost = _profile.TopMost;
-            Opacity = Math.Max(0.3, Math.Min(1.0, _windowOpacityPercent / 100.0));
+            if (_windowOpacityPercent < 100)
+            {
+                Opacity = Math.Max(0.3, Math.Min(1.0, _windowOpacityPercent / 100.0));
+            }
             MinimumSize = new Size(160, 110);
             StartPosition = FormStartPosition.Manual;
 
@@ -569,6 +574,12 @@ namespace LiteRDP.Forms
                 _titleFlashTimer.Dispose();
                 _titleFlashTimer = null;
             }
+            if (_statusCleanupTimer != null)
+            {
+                _statusCleanupTimer.Stop();
+                _statusCleanupTimer.Dispose();
+                _statusCleanupTimer = null;
+            }
             UnregisterWheelFilter();
             CancelPendingConnect();
             SaveWindowBoundsToProfile();
@@ -587,6 +598,12 @@ namespace LiteRDP.Forms
                     _titleFlashTimer.Stop();
                     _titleFlashTimer.Dispose();
                     _titleFlashTimer = null;
+                }
+                if (_statusCleanupTimer != null)
+                {
+                    _statusCleanupTimer.Stop();
+                    _statusCleanupTimer.Dispose();
+                    _statusCleanupTimer = null;
                 }
                 UnregisterWheelFilter();
             }
@@ -1140,8 +1157,35 @@ namespace LiteRDP.Forms
         private void OnRdpConnected(object sender, EventArgs e)
         {
             _overlayPanel.Visible = false;
+            _rdpHost.SuppressBuiltInStatusOverlay();
+            ScheduleStatusOverlayCleanup();
             _rdpHost.Focus();
             UpdateWindowTitle();
+        }
+
+        private void ScheduleStatusOverlayCleanup()
+        {
+            _statusCleanupTicks = 0;
+            if (_statusCleanupTimer == null)
+            {
+                _statusCleanupTimer = new System.Windows.Forms.Timer { Interval = 250 };
+                _statusCleanupTimer.Tick += delegate
+                {
+                    if (IsDisposed)
+                    {
+                        _statusCleanupTimer.Stop();
+                        return;
+                    }
+                    _rdpHost.SuppressBuiltInStatusOverlay();
+                    _statusCleanupTicks++;
+                    if (_statusCleanupTicks >= 4)
+                    {
+                        _statusCleanupTimer.Stop();
+                    }
+                };
+            }
+            _statusCleanupTimer.Stop();
+            _statusCleanupTimer.Start();
         }
 
         private void OnRdpAutoReconnecting(object sender, RdpAutoReconnectEventArgs e)
