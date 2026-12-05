@@ -497,6 +497,7 @@ namespace LiteRDP.Forms
         {
             base.OnHandleCreated(e);
             ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
+            ShortcutService.ApplyWindowTaskbarIdentity(Handle, _profile);
             InitSystemMenu();
             RegisterWheelFilter();
         }

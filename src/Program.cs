@@ -507,6 +507,23 @@ namespace LiteRDP
                 }
                 log.AppendLine("ThemeService + UpdateService.CompareVersions OK");
 
+                // 5c. Проверка ShortcutService (создание .lnk с AppUserModelID).
+                string tmpLnk = Path.Combine(Path.GetTempPath(), "literdp_shortcut_" + Guid.NewGuid().ToString("N") + ".lnk");
+                try
+                {
+                    ShortcutService.CreateVmShortcut(tmpLnk, winProf, Assembly.GetExecutingAssembly().Location);
+                    FileInfo lfi = new FileInfo(tmpLnk);
+                    if (!lfi.Exists || lfi.Length < 100)
+                    {
+                        throw new InvalidOperationException("ShortcutService did not create a valid .lnk file.");
+                    }
+                    log.AppendLine("ShortcutService .lnk Creation OK: Bytes=" + lfi.Length);
+                }
+                finally
+                {
+                    if (File.Exists(tmpLnk)) File.Delete(tmpLnk);
+                }
+
                 // 6. Проверка локализации (20 языков, полнота ключей, живое переключение).
                 IList<LanguageItem> supportedLangs = Loc.GetSupportedLanguages();
                 if (supportedLangs.Count != 20)
@@ -584,7 +601,7 @@ namespace LiteRDP
                     StorageService demoStorage = new StorageService(tmpJson);
                     AppConfig demoCfg = new AppConfig
                     {
-                        MainWindowWidth = 1120,
+                        MainWindowWidth = 1190,
                         MainWindowHeight = 520,
                         Language = "en",
                         Theme = "Dark",
@@ -691,8 +708,8 @@ namespace LiteRDP
                     MainForm mgr = new MainForm(ctx);
                     mgr.SuppressAutoPing = true;
                     mgr.StartPosition = FormStartPosition.Manual;
-                    mgr.Location = new Point(60, 40);
-                    mgr.ClientSize = new Size(1120, 500);
+                    mgr.Location = new Point(40, 40);
+                    mgr.ClientSize = new Size(1190, 500);
                     mgr.InjectDemoReachability(demoReach, demoOpen);
                     mgr.Show();
                     mgr.Refresh();

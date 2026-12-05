@@ -70,6 +70,9 @@ namespace LiteRDP.Forms
         private HashSet<string> _demoOpenIds;
         private bool _isProbing;
         private bool _suppressAutoPing;
+        private int _hoveredPinIndex = -1;
+        private int _hoveredPinBtn = 0; // 0 = none, 1 = Start, 2 = Taskbar
+        private Font _pinBtnFont;
 
         public bool SuppressAutoPing
         {
@@ -167,12 +170,13 @@ namespace LiteRDP.Forms
             Icon = Program.GetAppIcon();
             Font = new Font("Segoe UI", 9.5f);
             AutoScaleMode = AutoScaleMode.Font;
-            MinimumSize = new Size(1060, 480);
+            MinimumSize = new Size(1100, 480);
             ClientSize = new Size(
-                Math.Max(1100, _config.MainWindowWidth),
+                Math.Max(1180, _config.MainWindowWidth),
                 Math.Max(520, _config.MainWindowHeight));
             StartPosition = FormStartPosition.CenterScreen;
             AllowDrop = true;
+            _pinBtnFont = new Font("Segoe UI", 8.0f);
 
             _toolTip = new ToolTip
             {
@@ -417,20 +421,28 @@ namespace LiteRDP.Forms
                 GridLines = true,
                 MultiSelect = true,
                 HideSelection = false,
-                BorderStyle = BorderStyle.None
+                BorderStyle = BorderStyle.None,
+                OwnerDraw = true
             };
             EnableDoubleBuffering(_listView);
 
-            _listView.Columns.Add(Loc.T("col.name"), 165);
-            _listView.Columns.Add(Loc.T("col.group"), 90);
-            _listView.Columns.Add(Loc.T("col.address"), 145);
-            _listView.Columns.Add(Loc.T("col.login"), 115);
-            _listView.Columns.Add(Loc.T("col.vm_screen"), 100);
-            _listView.Columns.Add(Loc.T("col.window"), 105);
-            _listView.Columns.Add(Loc.T("col.resources"), 175);
+            _listView.Columns.Add(Loc.T("col.name"), 145);
+            _listView.Columns.Add(Loc.T("col.group"), 82);
+            _listView.Columns.Add(Loc.T("col.address"), 135);
+            _listView.Columns.Add(Loc.T("col.login"), 98);
+            _listView.Columns.Add(Loc.T("col.vm_screen"), 102);
+            _listView.Columns.Add(Loc.T("col.window"), 102);
+            _listView.Columns.Add(Loc.T("col.resources"), 165);
             _listView.Columns.Add(Loc.T("col.status"), 115);
+            _listView.Columns.Add(Loc.T("col.pin"), 154);
 
-            _listView.DoubleClick += delegate { ConnectSelected(); };
+            _listView.DrawColumnHeader += OnListDrawColumnHeader;
+            _listView.DrawItem += OnListDrawItem;
+            _listView.DrawSubItem += OnListDrawSubItem;
+            _listView.MouseMove += OnListMouseMove;
+            _listView.MouseLeave += OnListMouseLeave;
+            _listView.MouseUp += OnListMouseUp;
+            _listView.DoubleClick += OnListDoubleClick;
             _listView.SelectedIndexChanged += delegate { UpdateButtonsState(); };
             _listView.KeyDown += OnListKeyDown;
             _listView.ContextMenuStrip = BuildContextMenu();
@@ -622,7 +634,7 @@ namespace LiteRDP.Forms
                 _toolTip.SetToolTip(kv.Key, Loc.T(kv.Value));
             }
 
-            if (_listView.Columns.Count >= 8)
+            if (_listView.Columns.Count >= 9)
             {
                 _listView.Columns[0].Text = Loc.T("col.name");
                 _listView.Columns[1].Text = Loc.T("col.group");
@@ -632,6 +644,7 @@ namespace LiteRDP.Forms
                 _listView.Columns[5].Text = Loc.T("col.window");
                 _listView.Columns[6].Text = Loc.T("col.resources");
                 _listView.Columns[7].Text = Loc.T("col.status");
+                _listView.Columns[8].Text = Loc.T("col.pin");
             }
 
             ContextMenuStrip oldMenu = _listView.ContextMenuStrip;
@@ -695,6 +708,8 @@ namespace LiteRDP.Forms
             menu.Items.Add(Loc.T("ctx.connect"), null, delegate { ConnectSelected(); });
             menu.Items.Add(Loc.T("ctx.open_group"), null, delegate { OpenSelectedProfileGroup(); });
             menu.Items.Add(Loc.T("ctx.save_lrdp"), null, delegate { ExportSelectedLrdp(); });
+            menu.Items.Add(Loc.T("ctx.pin_start"), null, delegate { HandlePinToStart(GetSingleSelectedProfile()); });
+            menu.Items.Add(Loc.T("ctx.pin_taskbar"), null, delegate { HandlePinToTaskbar(GetSingleSelectedProfile()); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add(Loc.T("ctx.add"), null, delegate { AddProfile(); });
             menu.Items.Add(Loc.T("ctx.edit"), null, delegate { EditSelected(); });
@@ -857,6 +872,7 @@ namespace LiteRDP.Forms
                 AddSub(row, winInfo, pal.ListBg, pal.ListFg, row.Font);
                 AddSub(row, p.FormatResourcesSummary(), pal.ListBg, pal.TextMuted, _listView.Font);
                 AddSub(row, statusText, pal.ListBg, statusColor, statusFont);
+                AddSub(row, "", pal.ListBg, pal.ListFg, _listView.Font);
                 row.Tag = p;
 
                 if (_config.ShowGroups)
@@ -892,6 +908,274 @@ namespace LiteRDP.Forms
             sub.ForeColor = fg;
             sub.Font = font;
             row.SubItems.Add(sub);
+        }
+
+        private static void GetPinButtonRects(Rectangle cellBounds, out Rectangle startRect, out Rectangle taskbarRect)
+        {
+            int padX = 4;
+            int padY = 2;
+            int gap = 4;
+            int availW = Math.Max(40, cellBounds.Width - padX * 2 - gap);
+            int halfW = availW / 2;
+            int h = Math.Max(14, cellBounds.Height - padY * 2);
+            startRect = new Rectangle(cellBounds.Left + padX, cellBounds.Top + padY, halfW, h);
+            taskbarRect = new Rectangle(startRect.Right + gap, cellBounds.Top + padY, availW - halfW, h);
+        }
+
+        private void OnListDrawColumnHeader(object sender, DrawListViewColumnHeaderEventArgs e)
+        {
+            e.DrawDefault = true;
+        }
+
+        private void OnListDrawItem(object sender, DrawListViewItemEventArgs e)
+        {
+            e.DrawDefault = false;
+        }
+
+        private void OnListDrawSubItem(object sender, DrawListViewSubItemEventArgs e)
+        {
+            ThemePalette pal = ThemeService.Palette;
+            bool selected = e.Item.Selected;
+            Color rowBg = selected ? pal.PrimaryBg : pal.ListBg;
+
+            using (SolidBrush bgBrush = new SolidBrush(rowBg))
+            {
+                e.Graphics.FillRectangle(bgBrush, e.Bounds);
+            }
+
+            if (e.ColumnIndex == 8)
+            {
+                VmProfile profile = e.Item.Tag as VmProfile;
+                bool inStart = profile != null && ShortcutService.IsInStartMenu(profile);
+                Rectangle startRect;
+                Rectangle taskbarRect;
+                GetPinButtonRects(e.Bounds, out startRect, out taskbarRect);
+
+                bool hoverStart = (_hoveredPinIndex == e.ItemIndex && _hoveredPinBtn == 1);
+                bool hoverTaskbar = (_hoveredPinIndex == e.ItemIndex && _hoveredPinBtn == 2);
+
+                string startLabel = (inStart ? "✓ " : "") + Loc.T("pin.start");
+                string taskbarLabel = Loc.T("pin.taskbar");
+
+                DrawMiniRowButton(e.Graphics, startRect, startLabel, pal, inStart, hoverStart, selected);
+                DrawMiniRowButton(e.Graphics, taskbarRect, taskbarLabel, pal, false, hoverTaskbar, selected);
+                return;
+            }
+
+            Color textColor = selected ? Color.White : e.SubItem.ForeColor;
+            Rectangle textRect = new Rectangle(e.Bounds.Left + 5, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 8), e.Bounds.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                e.SubItem.Text,
+                e.SubItem.Font,
+                textRect,
+                textColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        private void DrawMiniRowButton(Graphics g, Rectangle rect, string text, ThemePalette pal, bool activeAccent, bool hovered, bool rowSelected)
+        {
+            Color bg;
+            Color fg;
+            Color border;
+
+            if (activeAccent)
+            {
+                bg = hovered ? pal.PrimaryBg : pal.TileBg;
+                fg = hovered ? pal.PrimaryFg : pal.TileFg;
+                border = pal.PrimaryBg;
+            }
+            else if (hovered)
+            {
+                bg = pal.PrimaryBg;
+                fg = pal.PrimaryFg;
+                border = pal.PrimaryBg;
+            }
+            else if (rowSelected)
+            {
+                bg = Color.FromArgb(24, 96, 176);
+                fg = Color.White;
+                border = Color.FromArgb(120, 180, 245);
+            }
+            else
+            {
+                bg = pal.ButtonBg;
+                fg = pal.ButtonFg;
+                border = pal.ButtonBorder;
+            }
+
+            using (SolidBrush br = new SolidBrush(bg))
+            using (Pen pen = new Pen(border))
+            {
+                g.FillRectangle(br, rect);
+                g.DrawRectangle(pen, rect.X, rect.Y, Math.Max(0, rect.Width - 1), Math.Max(0, rect.Height - 1));
+            }
+
+            TextRenderer.DrawText(
+                g,
+                text,
+                _pinBtnFont ?? _listView.Font,
+                rect,
+                fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        private int HitTestPinButton(Point pt, out ListViewItem hitItem)
+        {
+            hitItem = null;
+            ListViewHitTestInfo hit = _listView.HitTest(pt);
+            if (hit.Item == null || hit.SubItem == null) return 0;
+            int colIdx = hit.Item.SubItems.IndexOf(hit.SubItem);
+            if (colIdx != 8) return 0;
+
+            hitItem = hit.Item;
+            Rectangle startRect;
+            Rectangle taskbarRect;
+            GetPinButtonRects(hit.SubItem.Bounds, out startRect, out taskbarRect);
+            if (startRect.Contains(pt)) return 1;
+            if (taskbarRect.Contains(pt)) return 2;
+            return 0;
+        }
+
+        private void OnListMouseMove(object sender, MouseEventArgs e)
+        {
+            ListViewItem item;
+            int btn = HitTestPinButton(e.Location, out item);
+            int newIdx = (btn > 0 && item != null) ? item.Index : -1;
+
+            if (newIdx != _hoveredPinIndex || btn != _hoveredPinBtn)
+            {
+                int prevIdx = _hoveredPinIndex;
+                _hoveredPinIndex = newIdx;
+                _hoveredPinBtn = btn;
+
+                if (prevIdx >= 0 && prevIdx < _listView.Items.Count)
+                {
+                    _listView.Invalidate(_listView.Items[prevIdx].Bounds);
+                }
+                if (newIdx >= 0 && newIdx < _listView.Items.Count)
+                {
+                    _listView.Invalidate(_listView.Items[newIdx].Bounds);
+                }
+
+                _listView.Cursor = (btn > 0) ? Cursors.Hand : Cursors.Default;
+                if (_lblActionHint != null)
+                {
+                    if (btn == 1) _lblActionHint.Text = Loc.T("pin.start.hint");
+                    else if (btn == 2) _lblActionHint.Text = Loc.T("pin.taskbar.hint");
+                    else _lblActionHint.Text = Loc.T("main.default_hint");
+                }
+            }
+        }
+
+        private void OnListMouseLeave(object sender, EventArgs e)
+        {
+            if (_hoveredPinIndex >= 0)
+            {
+                int prev = _hoveredPinIndex;
+                _hoveredPinIndex = -1;
+                _hoveredPinBtn = 0;
+                if (prev < _listView.Items.Count)
+                {
+                    _listView.Invalidate(_listView.Items[prev].Bounds);
+                }
+                _listView.Cursor = Cursors.Default;
+                if (_lblActionHint != null) _lblActionHint.Text = Loc.T("main.default_hint");
+            }
+        }
+
+        private void OnListMouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left) return;
+            ListViewItem item;
+            int btn = HitTestPinButton(e.Location, out item);
+            if (btn == 0 || item == null) return;
+
+            VmProfile profile = item.Tag as VmProfile;
+            if (profile == null) return;
+
+            if (btn == 1)
+            {
+                HandlePinToStart(profile);
+            }
+            else if (btn == 2)
+            {
+                HandlePinToTaskbar(profile);
+            }
+        }
+
+        private void OnListDoubleClick(object sender, EventArgs e)
+        {
+            Point pt = _listView.PointToClient(Cursor.Position);
+            ListViewItem item;
+            if (HitTestPinButton(pt, out item) != 0)
+            {
+                return;
+            }
+            ConnectSelected();
+        }
+
+        private void HandlePinToStart(VmProfile profile)
+        {
+            if (profile == null) return;
+            string name = ShortcutService.GetVmDisplayName(profile);
+            try
+            {
+                if (ShortcutService.IsInStartMenu(profile))
+                {
+                    DialogResult rem = MessageBox.Show(
+                        this,
+                        Loc.Tf("pin.start_remove_confirm", name),
+                        "LiteRDP",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question);
+                    if (rem == DialogResult.Yes)
+                    {
+                        ShortcutService.RemoveStartMenuShortcut(profile);
+                        _listView.Invalidate();
+                        MessageBox.Show(this, Loc.Tf("pin.start_removed", name), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    return;
+                }
+
+                string lnkPath = ShortcutService.CreateStartMenuShortcut(profile);
+                _listView.Invalidate();
+                DialogResult openDir = MessageBox.Show(
+                    this,
+                    Loc.Tf("pin.start_created", lnkPath),
+                    "LiteRDP",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Information);
+                if (openDir == DialogResult.Yes)
+                {
+                    ShortcutService.OpenInExplorerSelected(lnkPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Loc.Tf("pin.err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void HandlePinToTaskbar(VmProfile profile)
+        {
+            if (profile == null) return;
+            string name = ShortcutService.GetVmDisplayName(profile);
+            try
+            {
+                string lnkPath = ShortcutService.CreateTaskbarShortcut(profile);
+                ShortcutService.OpenInExplorerSelected(lnkPath);
+                MessageBox.Show(
+                    this,
+                    Loc.Tf("pin.taskbar_ready", name, lnkPath),
+                    "LiteRDP",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, Loc.Tf("pin.err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
         private static bool MatchesQuery(VmProfile p, string query)
@@ -1388,6 +1672,11 @@ namespace LiteRDP.Forms
                     _autoPingTimer.Stop();
                     _autoPingTimer.Dispose();
                     _autoPingTimer = null;
+                }
+                if (_pinBtnFont != null)
+                {
+                    _pinBtnFont.Dispose();
+                    _pinBtnFont = null;
                 }
             }
             base.Dispose(disposing);

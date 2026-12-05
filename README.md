@@ -55,8 +55,9 @@ Heavy remote desktop managers consume hundreds of megabytes of RAM and slow down
 - **Encrypted Vault Backup (`.lrdpbak`) & On-Demand Update Check**
   - Export or import all VM profiles and passwords in a single password-protected `.lrdpbak` file (PBKDF2 100k + AES-256-CBC + HMAC-SHA256) for instant migration to another PC.
   - **Updates** button checks GitHub Releases strictly when clicked (zero background network calls).
-- **System Tray & Standalone `.lrdp` Quick-Launch Files**
+- **System Tray, Per-VM Start/Taskbar Pinning & Standalone `.lrdp` Quick-Launch Files**
   - Closing the manager while VMs are open minimizes it to the system tray; VMs keep running independently.
+  - **Per-VM `[ Start ]` & `[ Taskbar ]` buttons** right on every row of the VM list create native `.lnk` shortcuts with a unique per-VM Windows `AppUserModelID`, so each VM appears in Windows Start Menu & Search and can be pinned to the Taskbar with its own independent icon (running VM windows also support native right-click → *Pin to taskbar*).
   - Export any VM to a standalone `.lrdp` file (automatically associated per-user in `HKCU` with no admin rights required). Double-clicking a `.lrdp` file launches **only that VM window immediately**, saving window size/position back to the file.
   - Import standard `.rdp` and `.lrdp` files via dialog or Drag & Drop.
 - **Flexible Device & Resource Redirection**

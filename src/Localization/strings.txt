@@ -5539,3 +5539,285 @@ upd.checking=Memeriksa...
 upd.latest=Anda menggunakan versi terbaru: LiteRDP v{0}
 upd.available=Versi baru tersedia: {0} (saat ini: v{1}).\n\nBuka halaman unduhan GitHub Releases?
 upd.error=Gagal memeriksa pembaruan:\n{0}
+
+# === v1.3.0 ===
+
+[en]
+col.pin=Pin
+pin.start=Start
+pin.taskbar=Taskbar
+pin.start.hint=Add or remove this VM shortcut in Windows Start Menu and Search.
+pin.taskbar.hint=Create a standalone Taskbar shortcut for this VM (with its own icon).
+ctx.pin_start=Pin to Start Menu...
+ctx.pin_taskbar=Pin to Taskbar...
+pin.start_created=Shortcut added to Start Menu (All Apps → LiteRDP) and Windows Search:\n{0}\n\nOpen folder in Explorer to also pin it to the Start grid?
+pin.start_remove_confirm="{0}" is already in the Start Menu.\n\nRemove its shortcut from the Start Menu?
+pin.start_removed=Removed "{0}" shortcut from the Start Menu.
+pin.taskbar_ready=Taskbar shortcut created for "{0}":\n{1}\n\nDrag it onto the Taskbar (or right-click it in Explorer → Pin to taskbar).\nTip: you can also right-click any open VM window on the Taskbar → Pin to taskbar directly!
+pin.err=Failed to create shortcut:\n{0}
+
+[ru]
+col.pin=Закрепить
+pin.start=Пуск
+pin.taskbar=Панель
+pin.start.hint=Добавить или убрать ярлык этой ВМ в меню «Пуск» и поиске Windows.
+pin.taskbar.hint=Создать отдельный ярлык этой ВМ для закрепления на панели задач (со своей иконкой).
+ctx.pin_start=Закрепить в меню «Пуск»...
+ctx.pin_taskbar=Закрепить на панели задач...
+pin.start_created=Ярлык добавлен в меню «Пуск» (Все приложения → LiteRDP) и поиск Windows:\n{0}\n\nОткрыть папку в Проводнике, чтобы также закрепить плитку на начальном экране?
+pin.start_remove_confirm=«{0}» уже есть в меню «Пуск».\n\nУдалить ярлык из меню «Пуск»?
+pin.start_removed=Ярлык «{0}» удалён из меню «Пуск».
+pin.taskbar_ready=Ярлык для панели задач создан для «{0}»:\n{1}\n\nПеретащите его на панель задач (или ПКМ в Проводнике → Закрепить на панели задач).\nСовет: также можно нажать ПКМ по открытому окну ВМ на панели задач → Закрепить напрямую!
+pin.err=Не удалось создать ярлык:\n{0}
+
+[uk]
+col.pin=Закріпити
+pin.start=Пуск
+pin.taskbar=Панель
+pin.start.hint=Додати або прибрати ярлик цієї ВМ у меню «Пуск» та пошуку Windows.
+pin.taskbar.hint=Створити окремий ярлик цієї ВМ для закріплення на панелі завдань.
+ctx.pin_start=Закріпити в меню «Пуск»...
+ctx.pin_taskbar=Закріпити на панелі завдань...
+pin.start_created=Ярлик додано до меню «Пуск» (Усі програми → LiteRDP) і пошуку Windows:\n{0}\n\nВідкрити теку в Провіднику, щоб також закріпити на початковому екрані?
+pin.start_remove_confirm=«{0}» уже є в меню «Пуск».\n\nВидалити ярлик із меню «Пуск»?
+pin.start_removed=Ярлик «{0}» видалено з меню «Пуск».
+pin.taskbar_ready=Ярлик для панелі завдань створено для «{0}»:\n{1}\n\nПеретягніть його на панель завдань (або ПКМ у Провіднику → Закріпити на панелі завдань).\nПорада: також можна натиснути ПКМ по відкритому вікну ВМ на панелі завдань → Закріпити!
+pin.err=Не вдалося створити ярлик:\n{0}
+
+[de]
+col.pin=Anheften
+pin.start=Start
+pin.taskbar=Leiste
+pin.start.hint=Verknüpfung dieser VM im Windows-Startmenü und der Suche hinzufügen oder entfernen.
+pin.taskbar.hint=Eigenständige Taskleisten-Verknüpfung für diese VM erstellen.
+ctx.pin_start=An Startmenü anheften...
+ctx.pin_taskbar=An Taskleiste anheften...
+pin.start_created=Verknüpfung im Startmenü (Alle Apps → LiteRDP) und in der Suche erstellt:\n{0}\n\nOrdner im Explorer öffnen, um sie auch an Start anzuheften?
+pin.start_remove_confirm=„{0}“ ist bereits im Startmenü.\n\nVerknüpfung aus dem Startmenü entfernen?
+pin.start_removed=Verknüpfung „{0}“ aus dem Startmenü entfernt.
+pin.taskbar_ready=Taskleisten-Verknüpfung für „{0}“ erstellt:\n{1}\n\nAuf die Taskleiste ziehen (oder Rechtsklick im Explorer → An Taskleiste anheften).\nTipp: Sie können auch direkt per Rechtsklick auf ein offenes VM-Fenster in der Taskleiste anheften!
+pin.err=Verknüpfung konnte nicht erstellt werden:\n{0}
+
+[fr]
+col.pin=Épingler
+pin.start=Démarrer
+pin.taskbar=Barre
+pin.start.hint=Ajouter ou retirer le raccourci de cette VM dans le menu Démarrer et la recherche Windows.
+pin.taskbar.hint=Créer un raccourci dédié pour épingler cette VM à la barre des tâches.
+ctx.pin_start=Épingler au menu Démarrer...
+ctx.pin_taskbar=Épingler à la barre des tâches...
+pin.start_created=Raccourci ajouté au menu Démarrer (Toutes les applications → LiteRDP) :\n{0}\n\nOuvrir le dossier dans l'Explorateur pour l'épingler à l'accueil ?
+pin.start_remove_confirm=« {0} » est déjà dans le menu Démarrer.\n\nSupprimer son raccourci ?
+pin.start_removed=Raccourci « {0} » supprimé du menu Démarrer.
+pin.taskbar_ready=Raccourci créé pour « {0} » :\n{1}\n\nGlissez-le sur la barre des tâches (ou clic droit → Épingler à la barre des tâches).\nAstuce : clic droit sur une fenêtre VM ouverte dans la barre des tâches → Épingler !
+pin.err=Impossible de créer le raccourci :\n{0}
+
+[es]
+col.pin=Anclar
+pin.start=Inicio
+pin.taskbar=Barra
+pin.start.hint=Añadir o quitar el acceso directo de esta VM en el menú Inicio y búsqueda de Windows.
+pin.taskbar.hint=Crear un acceso directo propio para anclar esta VM a la barra de tareas.
+ctx.pin_start=Anclar al menú Inicio...
+ctx.pin_taskbar=Anclar a la barra de tareas...
+pin.start_created=Acceso directo añadido al menú Inicio (Todas las apps → LiteRDP):\n{0}\n\n¿Abrir la carpeta en el Explorador para anclarlo también al panel Inicio?
+pin.start_remove_confirm="{0}" ya está en el menú Inicio.\n\n¿Eliminar su acceso directo del menú Inicio?
+pin.start_removed=Acceso directo de "{0}" eliminado del menú Inicio.
+pin.taskbar_ready=Acceso directo creado para "{0}":\n{1}\n\nArrástralo a la barra de tareas (o clic derecho → Anclar a la barra de tareas).\nConsejo: también puedes hacer clic derecho en una ventana VM abierta en la barra → Anclar.
+pin.err=No se pudo crear el acceso directo:\n{0}
+
+[pt]
+col.pin=Fixar
+pin.start=Iniciar
+pin.taskbar=Barra
+pin.start.hint=Adicionar ou remover o atalho desta VM no Menu Iniciar e na busca do Windows.
+pin.taskbar.hint=Criar um atalho dedicado desta VM para fixar na barra de tarefas.
+ctx.pin_start=Fixar no Menu Iniciar...
+ctx.pin_taskbar=Fixar na barra de tarefas...
+pin.start_created=Atalho adicionado ao Menu Iniciar (Todos os apps → LiteRDP):\n{0}\n\nAbrir a pasta no Explorer para também fixá-lo na tela Iniciar?
+pin.start_remove_confirm="{0}" já está no Menu Iniciar.\n\nRemover o atalho do Menu Iniciar?
+pin.start_removed=Atalho de "{0}" removido do Menu Iniciar.
+pin.taskbar_ready=Atalho criado para "{0}":\n{1}\n\nArraste para a barra de tarefas (ou clique direito → Fixar na barra de tarefas).\nDica: também é possível clicar com o botão direito na janela aberta da VM na barra → Fixar!
+pin.err=Falha ao criar atalho:\n{0}
+
+[it]
+col.pin=Aggiungi
+pin.start=Start
+pin.taskbar=Barra
+pin.start.hint=Aggiungi o rimuovi il collegamento di questa VM nel menu Start e nella ricerca di Windows.
+pin.taskbar.hint=Crea un collegamento dedicato per aggiungere questa VM alla barra delle applicazioni.
+ctx.pin_start=Aggiungi a Start...
+ctx.pin_taskbar=Aggiungi alla barra delle applicazioni...
+pin.start_created=Collegamento aggiunto al menu Start (Tutte le app → LiteRDP):\n{0}\n\nAprire la cartella in Esplora file per aggiungerlo anche alla griglia Start?
+pin.start_remove_confirm="{0}" è già nel menu Start.\n\nRimuovere il collegamento dal menu Start?
+pin.start_removed=Collegamento "{0}" rimosso dal menu Start.
+pin.taskbar_ready=Collegamento creato per "{0}":\n{1}\n\nTrascinalo sulla barra delle applicazioni (o clic destro → Aggiungi alla barra).\nSuggerimento: puoi anche fare clic destro sulla finestra VM aperta nella barra → Aggiungi!
+pin.err=Impossibile creare il collegamento:\n{0}
+
+[pl]
+col.pin=Przypnij
+pin.start=Start
+pin.taskbar=Pasek
+pin.start.hint=Dodaj lub usuń skrót tej VM w menu Start i wyszukiwarce Windows.
+pin.taskbar.hint=Utwórz osobny skrót tej VM do przypięcia na pasku zadań.
+ctx.pin_start=Przypnij do menu Start...
+ctx.pin_taskbar=Przypnij do paska zadań...
+pin.start_created=Skrót dodano do menu Start (Wszystkie aplikacje → LiteRDP):\n{0}\n\nOtworzyć folder w Eksploratorze, aby przypiąć go również do ekranu Start?
+pin.start_remove_confirm=„{0}” jest już w menu Start.\n\nUsunąć skrót z menu Start?
+pin.start_removed=Usunięto skrót „{0}” z menu Start.
+pin.taskbar_ready=Utworzono skrót paska zadań dla „{0}”:\n{1}\n\nPrzeciągnij go na pasek zadań (lub PPM w Eksploratorze → Przypnij do paska zadań).\nWskazówka: możesz też kliknąć PPM otwarte okno VM na pasku zadań → Przypnij!
+pin.err=Nie udało się utworzyć skrótu:\n{0}
+
+[nl]
+col.pin=Vastmaken
+pin.start=Start
+pin.taskbar=Taakbalk
+pin.start.hint=Snelkoppeling van deze VM toevoegen aan of verwijderen uit het Windows Startmenu.
+pin.taskbar.hint=Maak een eigen taakbalk-snelkoppeling voor deze VM.
+ctx.pin_start=Aan Start vastmaken...
+ctx.pin_taskbar=Aan taakbalk vastmaken...
+pin.start_created=Snelkoppeling toegevoegd aan Startmenu (Alle apps → LiteRDP):\n{0}\n\nMap openen in Verkenner om ook vast te maken aan Start?
+pin.start_remove_confirm="{0}" staat al in het Startmenu.\n\nSnelkoppeling verwijderen uit het Startmenu?
+pin.start_removed=Snelkoppeling "{0}" verwijderd uit het Startmenu.
+pin.taskbar_ready=Taakbalk-snelkoppeling gemaakt voor "{0}":\n{1}\n\nSleep naar de taakbalk (of rechtsklik in Verkenner → Aan taakbalk vastmaken).\nTip: je kunt ook rechtsklikken op een geopend VM-venster op de taakbalk → Vastmaken!
+pin.err=Kan snelkoppeling niet maken:\n{0}
+
+[tr]
+col.pin=Sabitle
+pin.start=Başlat
+pin.taskbar=Çubuk
+pin.start.hint=Bu VM kısayolunu Windows Başlat menüsüne ve aramaya ekleyin veya kaldırın.
+pin.taskbar.hint=Bu VM için ayrı görev çubuğu kısayolu oluşturun.
+ctx.pin_start=Başlat menüsüne sabitle...
+ctx.pin_taskbar=Görev çubuğuna sabitle...
+pin.start_created=Kısayol Başlat menüsüne (Tüm uygulamalar → LiteRDP) eklendi:\n{0}\n\nBaşlat ızgarasına da sabitlemek için klasör açılsın mı?
+pin.start_remove_confirm="{0}" zaten Başlat menüsünde.\n\nKısayol Başlat menüsünden kaldırılsın mı?
+pin.start_removed="{0}" kısayolu Başlat menüsünden kaldırıldı.
+pin.taskbar_ready="{0}" için görev çubuğu kısayolu oluşturuldu:\n{1}\n\nGörev çubuğuna sürükleyin (veya Gezgin'de sağ tık → Görev çubuğuna sabitle).\nİpucu: açık VM penceresine görev çubuğunda sağ tıklayıp doğrudan sabitleyebilirsiniz!
+pin.err=Kısayol oluşturulamadı:\n{0}
+
+[zh-CN]
+col.pin=固定
+pin.start=开始菜单
+pin.taskbar=任务栏
+pin.start.hint=将此虚拟机快捷方式添加到 Windows 开始菜单与搜索（或移除）。
+pin.taskbar.hint=为此虚拟机创建独立的任务栏快捷方式（独立图标）。
+ctx.pin_start=固定到开始菜单...
+ctx.pin_taskbar=固定到任务栏...
+pin.start_created=已添加快捷方式到开始菜单（所有应用 → LiteRDP）和搜索：\n{0}\n\n是否在资源管理器中打开目录以便固定到开始屏幕？
+pin.start_remove_confirm=“{0}”已在开始菜单中。\n\n要从开始菜单移除该快捷方式吗？
+pin.start_removed=已从开始菜单移除“{0}”快捷方式。
+pin.taskbar_ready=已为“{0}”创建任务栏快捷方式：\n{1}\n\n请将其拖到任务栏（或在资源管理器中右键 → 固定到任务栏）。\n提示：也可以直接在任务栏右键已打开的虚拟机窗口 → 固定到任务栏！
+pin.err=创建快捷方式失败：\n{0}
+
+[zh-TW]
+col.pin=釘選
+pin.start=開始功能表
+pin.taskbar=工作列
+pin.start.hint=將此虛擬機捷徑新增至 Windows 開始功能表與搜尋（或移除）。
+pin.taskbar.hint=為此虛擬機建立獨立的工作列捷徑（獨立圖示）。
+ctx.pin_start=釘選到開始功能表...
+ctx.pin_taskbar=釘選到工作列...
+pin.start_created=已將捷徑新增至開始功能表（所有應用程式 → LiteRDP）：\n{0}\n\n要在檔案總管開啟資料夾以便釘選到開始畫面嗎？
+pin.start_remove_confirm=「{0}」已在開始功能表中。\n\n要從開始功能表移除此捷徑嗎？
+pin.start_removed=已從開始功能表移除「{0}」捷徑。
+pin.taskbar_ready=已為「{0}」建立工作列捷徑：\n{1}\n\n請拖曳到工作列（或在檔案總管按右鍵 → 釘選到工作列）。\n提示：也可直接在工作列右鍵點擊已開啟的虛擬機視窗 → 釘選到工作列！
+pin.err=建立捷徑失敗：\n{0}
+
+[ja]
+col.pin=ピン留め
+pin.start=スタート
+pin.taskbar=タスクバー
+pin.start.hint=この VM のショートカットを Windows スタートメニューと検索に追加／削除します。
+pin.taskbar.hint=この VM 専用のタスクバー用ショートカットを作成します。
+ctx.pin_start=スタートメニューにピン留め...
+ctx.pin_taskbar=タスクバーにピン留め...
+pin.start_created=スタートメニュー（すべてのアプリ → LiteRDP）と検索に追加しました：\n{0}\n\nスタート画面にもピン留めするためフォルダーを開きますか？
+pin.start_remove_confirm=「{0}」は既にスタートメニューにあります。\n\nショートカットを削除しますか？
+pin.start_removed=「{0}」のショートカットをスタートメニューから削除しました。
+pin.taskbar_ready=「{0}」のタスクバー用ショートカットを作成しました：\n{1}\n\nタスクバーにドラッグするか、エクスプローラーで右クリック → タスクバーにピン留めしてください。\nヒント：開いている VM ウィンドウをタスクバー上で右クリックして直接ピン留めもできます！
+pin.err=ショートカットの作成に失敗しました：\n{0}
+
+[ko]
+col.pin=고정
+pin.start=시작
+pin.taskbar=작업 표시줄
+pin.start.hint=이 VM 바로가기를 Windows 시작 메뉴 및 검색에 추가하거나 제거합니다.
+pin.taskbar.hint=이 VM 전용 작업 표시줄 바로가기(독립 아이콘)를 만듭니다.
+ctx.pin_start=시작 메뉴에 고정...
+ctx.pin_taskbar=작업 표시줄에 고정...
+pin.start_created=시작 메뉴(모든 앱 → LiteRDP) 및 검색에 바로가기를 추가했습니다:\n{0}\n\n시작 화면에도 고정할 수 있도록 폴더를 열까요?
+pin.start_remove_confirm="{0}"은(는) 이미 시작 메뉴에 있습니다.\n\n시작 메뉴에서 바로가기를 제거할까요?
+pin.start_removed=시작 메뉴에서 "{0}" 바로가기를 제거했습니다.
+pin.taskbar_ready="{0}" 작업 표시줄 바로가기가 생성되었습니다:\n{1}\n\n작업 표시줄로 끌어다 놓거나 탐색기에서 우클릭 → 작업 표시줄에 고정하세요.\n팁: 열린 VM 창을 작업 표시줄에서 우클릭해 바로 고정할 수도 있습니다!
+pin.err=바로가기를 만들지 못했습니다:\n{0}
+
+[cs]
+col.pin=Připnout
+pin.start=Start
+pin.taskbar=Lišta
+pin.start.hint=Přidat nebo odebrat zástupce této VM v nabídce Start a vyhledávání Windows.
+pin.taskbar.hint=Vytvořit samostatného zástupce této VM pro připnutí na hlavní panel.
+ctx.pin_start=Připnout do nabídky Start...
+ctx.pin_taskbar=Připnout na hlavní panel...
+pin.start_created=Zástupce přidán do nabídky Start (Všechny aplikace → LiteRDP):\n{0}\n\nOtevřít složku v Průzkumníku pro připnutí i na dlaždice Start?
+pin.start_remove_confirm=„{0}“ již je v nabídce Start.\n\nOdebrat zástupce z nabídky Start?
+pin.start_removed=Zástupce „{0}“ byl odebrán z nabídky Start.
+pin.taskbar_ready=Zástupce pro hlavní panel vytvořen pro „{0}“:\n{1}\n\nPřetáhněte jej na hlavní panel (nebo klikněte pravým tlačítkem → Připnout na hlavní panel).\nTip: připnout lze i pravým kliknutím na otevřené okno VM na hlavním panelu!
+pin.err=Nepodařilo se vytvořit zástupce:\n{0}
+
+[sv]
+col.pin=Fäst
+pin.start=Start
+pin.taskbar=Aktivitet
+pin.start.hint=Lägg till eller ta bort genväg för denna VM i Start-menyn och Windows-sök.
+pin.taskbar.hint=Skapa en fristående genväg för att fästa denna VM i aktivitetsfältet.
+ctx.pin_start=Fäst på Start...
+ctx.pin_taskbar=Fäst i aktivitetsfältet...
+pin.start_created=Genväg tillagd i Start-menyn (Alla appar → LiteRDP):\n{0}\n\nÖppna mappen i Utforskaren för att även fästa på Start?
+pin.start_remove_confirm="{0}" finns redan i Start-menyn.\n\nTa bort genvägen från Start-menyn?
+pin.start_removed=Tog bort genvägen "{0}" från Start-menyn.
+pin.taskbar_ready=Genväg skapad för "{0}":\n{1}\n\nDra den till aktivitetsfältet (eller högerklicka i Utforskaren → Fäst i aktivitetsfältet).\nTips: du kan även högerklicka på ett öppet VM-fönster i aktivitetsfältet → Fäst!
+pin.err=Kunde inte skapa genväg:\n{0}
+
+[ro]
+col.pin=Fixare
+pin.start=Start
+pin.taskbar=Bară
+pin.start.hint=Adaugă sau elimină scurtătura acestei VM în meniul Start și căutarea Windows.
+pin.taskbar.hint=Creează o scurtătură dedicată pentru fixarea acestei VM în bara de activități.
+ctx.pin_start=Fixează în meniul Start...
+ctx.pin_taskbar=Fixează în bara de activități...
+pin.start_created=Scurtătură adăugată în meniul Start (Toate aplicațiile → LiteRDP):\n{0}\n\nDeschizi folderul în Explorer pentru a o fixa și pe ecranul Start?
+pin.start_remove_confirm=„{0}” este deja în meniul Start.\n\nElimini scurtătura din meniul Start?
+pin.start_removed=Scurtătura „{0}” a fost eliminată din meniul Start.
+pin.taskbar_ready=Scurtătură creată pentru „{0}”:\n{1}\n\nTrage-o pe bara de activități (sau clic dreapta în Explorer → Fixare pe bara de activități).\nSfat: poți da clic dreapta direct pe fereastra VM deschisă în bară → Fixare!
+pin.err=Nu s-a putut crea scurtătura:\n{0}
+
+[vi]
+col.pin=Ghim
+pin.start=Start
+pin.taskbar=Taskbar
+pin.start.hint=Thêm hoặc gỡ lối tắt VM này trong Menu Start và Tìm kiếm Windows.
+pin.taskbar.hint=Tạo lối tắt riêng cho VM này để ghim lên thanh tác vụ (Taskbar).
+ctx.pin_start=Ghim vào Menu Start...
+ctx.pin_taskbar=Ghim lên thanh tác vụ...
+pin.start_created=Đã thêm lối tắt vào Menu Start (Tất cả ứng dụng → LiteRDP):\n{0}\n\nMở thư mục trong Explorer để ghim thêm lên màn hình Start?
+pin.start_remove_confirm="{0}" đã có trong Menu Start.\n\nGỡ lối tắt khỏi Menu Start?
+pin.start_removed=Đã gỡ lối tắt "{0}" khỏi Menu Start.
+pin.taskbar_ready=Đã tạo lối tắt thanh tác vụ cho "{0}":\n{1}\n\nKéo tệp vào thanh tác vụ (hoặc nhấp phải trong Explorer → Ghim vào thanh tác vụ).\nMẹo: bạn cũng có thể nhấp phải vào cửa sổ VM đang mở trên Taskbar → Ghim trực tiếp!
+pin.err=Không thể tạo lối tắt:\n{0}
+
+[id]
+col.pin=Sematkan
+pin.start=Start
+pin.taskbar=Taskbar
+pin.start.hint=Tambahkan atau hapus pintasan VM ini di Menu Start dan Pencarian Windows.
+pin.taskbar.hint=Buat pintasan mandiri untuk menyematkan VM ini ke Taskbar.
+ctx.pin_start=Sematkan ke Menu Start...
+ctx.pin_taskbar=Sematkan ke Taskbar...
+pin.start_created=Pintasan ditambahkan ke Menu Start (Semua Aplikasi → LiteRDP):\n{0}\n\nBuka folder di Explorer untuk menyematkannya juga ke kisi Start?
+pin.start_remove_confirm="{0}" sudah ada di Menu Start.\n\nHapus pintasannya dari Menu Start?
+pin.start_removed=Pintasan "{0}" dihapus dari Menu Start.
+pin.taskbar_ready=Pintasan Taskbar dibuat untuk "{0}":\n{1}\n\nSeret ke Taskbar (atau klik kanan di Explorer → Sematkan ke taskbar).\nTips: Anda juga bisa klik kanan jendela VM yang terbuka di Taskbar → Sematkan langsung!
+pin.err=Gagal membuat pintasan:\n{0}

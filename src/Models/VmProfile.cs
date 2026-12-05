@@ -413,7 +413,7 @@ namespace LiteRDP.Models
         private void ApplyDefaults()
         {
             Version = 1;
-            MainWindowWidth = 1100;
+            MainWindowWidth = 1180;
             MainWindowHeight = 580;
             Profiles = new List<VmProfile>();
             Language = "";
