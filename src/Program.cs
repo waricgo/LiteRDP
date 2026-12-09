@@ -483,6 +483,39 @@ namespace LiteRDP
                         throw new InvalidOperationException("Expected HTBOTTOMRIGHT (17) when unlocked, got " + hitUnlocked);
                     }
 
+                    // Проверка адаптивной раскладки оверлея на мини-окнах и большом окне.
+                    Loc.SetLanguage("ru");
+                    Size[] testSizes = new Size[]
+                    {
+                        new Size(400, 225),
+                        new Size(320, 180),
+                        new Size(180, 120),
+                        new Size(1280, 720)
+                    };
+                    string multiLineMsg = "Ваш сеанс служб удаленных рабочих столов завершен.\r\n\r\nУдаленный компьютер перезагружается. (3)";
+                    foreach (Size sz in testSizes)
+                    {
+                        sf.ClientSize = sz;
+                        Application.DoEvents();
+                        string ovErr;
+
+                        sf.ShowOverlayForTest("Сеанс завершён", multiLineMsg, true, false);
+                        Application.DoEvents();
+                        if (!sf.ValidateOverlayLayoutForTest(out ovErr))
+                        {
+                            throw new InvalidOperationException("Overlay actions layout failed at " + sz + ": " + ovErr);
+                        }
+
+                        sf.ShowOverlayForTest("Подготовка ВМ Hyper-V «vm1»...", "Hyper-V: определение IP-адреса ВМ «vm1» (7 сек)...", false, true);
+                        Application.DoEvents();
+                        if (!sf.ValidateOverlayLayoutForTest(out ovErr))
+                        {
+                            throw new InvalidOperationException("Overlay cancel layout failed at " + sz + ": " + ovErr);
+                        }
+                    }
+                    sf.ClientSize = new Size(320, 180);
+                    Application.DoEvents();
+
                     sf.ApplyBorderlessMode(true);
                     if (sf.FormBorderStyle != FormBorderStyle.None)
                     {
@@ -494,7 +527,7 @@ namespace LiteRDP
                         throw new InvalidOperationException("SetWindowOpacity(85) did not apply Opacity.");
                     }
 
-                    log.AppendLine(string.Format("SessionForm Lock/Resize/Borderless/Opacity OK: Client={0}x{1}, LockedHit={2}, UnlockedHit={3}",
+                    log.AppendLine(string.Format("SessionForm Lock/Resize/Borderless/Opacity/Overlay OK: Client={0}x{1}, LockedHit={2}, UnlockedHit={3}",
                         sf.ClientSize.Width, sf.ClientSize.Height, hitLocked, hitUnlocked));
                     sf.Close();
                 }
@@ -788,6 +821,63 @@ namespace LiteRDP
                             Application.DoEvents();
                             SaveWindowPng(bak, Path.Combine(auditDir, "backup-dark.png"));
                             bak.Close();
+                        }
+
+                        Loc.SetLanguage("ru");
+                        ThemeService.SetTheme("Dark");
+                        VmProfile ovProf = new VmProfile
+                        {
+                            Name = "vm1",
+                            Host = "192.168.1.242",
+                            RemoteWidth = 1920,
+                            RemoteHeight = 1080,
+                            WindowWidth = 400,
+                            WindowHeight = 225,
+                            LockWindowSize = false
+                        };
+                        using (SessionForm sf = new SessionForm(ovProf, null, false))
+                        {
+                            sf.StartPosition = FormStartPosition.Manual;
+                            sf.Location = new Point(80, 60);
+                            sf.Show();
+                            Application.DoEvents();
+
+                            sf.ClientSize = new Size(400, 225);
+                            sf.ShowOverlayForTest(
+                                "Сеанс завершён",
+                                "Ваш сеанс служб удаленных рабочих столов завершен.\r\n\r\nУдаленный компьютер перезагружается. (3)",
+                                true,
+                                false);
+                            sf.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(sf, Path.Combine(auditDir, "session-mini-ended.png"));
+
+                            sf.ShowOverlayForTest(
+                                "Подготовка ВМ Hyper-V «vm1»...",
+                                "Hyper-V: определение IP-адреса ВМ «vm1» (7 сек)...",
+                                false,
+                                true);
+                            sf.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(sf, Path.Combine(auditDir, "session-mini-hvprep.png"));
+
+                            sf.ClientSize = new Size(1100, 620);
+                            sf.ShowOverlayForTest(
+                                "Сеанс завершён",
+                                "Ваш сеанс служб удаленных рабочих столов завершен.\r\n\r\nУдаленный компьютер перезагружается. (3)",
+                                true,
+                                false);
+                            sf.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(sf, Path.Combine(auditDir, "session-large-ended.png"));
+
+                            sf.Close();
                         }
                     }
                 }

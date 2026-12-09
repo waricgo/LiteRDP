@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -95,6 +96,15 @@ namespace LiteRDP.Forms
         private Button _btnReconnect;
         private Button _btnClose;
         private Button _btnCancelConnect;
+        private Font _ovTitleFontLarge;
+        private Font _ovSubFontLarge;
+        private Font _ovBtnFontLarge;
+        private Font _ovTitleFontCompact;
+        private Font _ovSubFontCompact;
+        private Font _ovBtnFontCompact;
+        private Font _ovTitleFontTiny;
+        private Font _ovSubFontTiny;
+        private Font _ovBtnFontTiny;
 
         private bool _isSizeLocked;
         private bool _smartSizing;
@@ -184,6 +194,7 @@ namespace LiteRDP.Forms
             if (_btnReconnect != null) _btnReconnect.Text = Loc.T("sess.btn_reconnect");
             if (_btnClose != null) _btnClose.Text = Loc.T("sess.btn_close");
             if (_btnCancelConnect != null) _btnCancelConnect.Text = Loc.T("sess.btn_cancel");
+            LayoutOverlay();
             UpdateWindowTitle();
             if (IsHandleCreated)
             {
@@ -333,9 +344,30 @@ namespace LiteRDP.Forms
             return menu;
         }
 
+        private sealed class BufferedPanel : Panel
+        {
+            public BufferedPanel()
+            {
+                DoubleBuffered = true;
+                ResizeRedraw = true;
+            }
+        }
+
         private void BuildOverlayPanel()
         {
-            _overlayPanel = new Panel
+            _ovTitleFontLarge = new Font("Segoe UI", 13f, FontStyle.Bold);
+            _ovSubFontLarge = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+            _ovBtnFontLarge = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+
+            _ovTitleFontCompact = new Font("Segoe UI", 10.5f, FontStyle.Bold);
+            _ovSubFontCompact = new Font("Segoe UI", 8.5f, FontStyle.Regular);
+            _ovBtnFontCompact = new Font("Segoe UI", 8.5f, FontStyle.Regular);
+
+            _ovTitleFontTiny = new Font("Segoe UI", 9f, FontStyle.Bold);
+            _ovSubFontTiny = new Font("Segoe UI", 7.8f, FontStyle.Regular);
+            _ovBtnFontTiny = new Font("Segoe UI", 8f, FontStyle.Regular);
+
+            _overlayPanel = new BufferedPanel
             {
                 Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(24, 28, 36),
@@ -345,40 +377,32 @@ namespace LiteRDP.Forms
             _overlayTitle = new Label
             {
                 AutoSize = false,
-                Height = 40,
-                Dock = DockStyle.Top,
-                TextAlign = ContentAlignment.BottomCenter,
+                UseMnemonic = false,
+                AutoEllipsis = true,
+                TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                Padding = new Padding(16, 0, 16, 0)
+                BackColor = Color.Transparent,
+                Font = _ovTitleFontLarge
             };
 
             _overlaySubtitle = new Label
             {
                 AutoSize = false,
-                Height = 52,
-                Dock = DockStyle.Top,
+                UseMnemonic = false,
+                AutoEllipsis = true,
                 TextAlign = ContentAlignment.TopCenter,
-                ForeColor = Color.FromArgb(180, 195, 215),
-                Font = new Font("Segoe UI", 9.5f),
-                Padding = new Padding(24, 8, 24, 0)
-            };
-
-            Panel buttonsHost = new Panel
-            {
-                Height = 46,
-                Dock = DockStyle.Top
+                ForeColor = Color.FromArgb(184, 198, 218),
+                BackColor = Color.Transparent,
+                Font = _ovSubFontLarge
             };
 
             _btnReconnect = new Button
             {
                 Text = Loc.T("sess.btn_reconnect"),
-                Width = 150,
-                Height = 32,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(25, 118, 210),
+                BackColor = Color.FromArgb(37, 128, 222),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f),
+                Font = _ovBtnFontLarge,
                 Visible = false,
                 Cursor = Cursors.Hand
             };
@@ -388,87 +412,232 @@ namespace LiteRDP.Forms
             _btnClose = new Button
             {
                 Text = Loc.T("sess.btn_close"),
-                Width = 130,
-                Height = 32,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(55, 62, 74),
+                BackColor = Color.FromArgb(52, 59, 72),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f),
+                Font = _ovBtnFontLarge,
                 Visible = false,
                 Cursor = Cursors.Hand
             };
-            _btnClose.FlatAppearance.BorderSize = 0;
+            _btnClose.FlatAppearance.BorderSize = 1;
+            _btnClose.FlatAppearance.BorderColor = Color.FromArgb(76, 86, 104);
             _btnClose.Click += delegate { Close(); };
 
             _btnCancelConnect = new Button
             {
                 Text = Loc.T("sess.btn_cancel"),
-                Width = 130,
-                Height = 32,
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(70, 78, 92),
+                BackColor = Color.FromArgb(52, 59, 72),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f),
+                Font = _ovBtnFontLarge,
                 Visible = false,
                 Cursor = Cursors.Hand
             };
-            _btnCancelConnect.FlatAppearance.BorderSize = 0;
+            _btnCancelConnect.FlatAppearance.BorderSize = 1;
+            _btnCancelConnect.FlatAppearance.BorderColor = Color.FromArgb(76, 86, 104);
             _btnCancelConnect.Click += delegate
             {
                 CancelPendingConnect();
                 ShowOverlay(Loc.T("sess.cancelled"), Loc.T("sess.cancelled_sub"), true, false);
             };
 
-            buttonsHost.Controls.Add(_btnReconnect);
-            buttonsHost.Controls.Add(_btnClose);
-            buttonsHost.Controls.Add(_btnCancelConnect);
-            buttonsHost.Resize += delegate
-            {
-                int gap = 12;
-                int visibleCount = (_btnReconnect.Visible ? 1 : 0)
-                                 + (_btnClose.Visible ? 1 : 0)
-                                 + (_btnCancelConnect.Visible ? 1 : 0);
-                int totalW = (_btnReconnect.Visible ? _btnReconnect.Width : 0)
-                           + (_btnClose.Visible ? _btnClose.Width : 0)
-                           + (_btnCancelConnect.Visible ? _btnCancelConnect.Width : 0)
-                           + Math.Max(0, visibleCount - 1) * gap;
-                int x = (buttonsHost.Width - totalW) / 2;
-                if (_btnReconnect.Visible)
-                {
-                    _btnReconnect.Location = new Point(x, 6);
-                    x += _btnReconnect.Width + gap;
-                }
-                if (_btnClose.Visible)
-                {
-                    _btnClose.Location = new Point(x, 6);
-                    x += _btnClose.Width + gap;
-                }
-                if (_btnCancelConnect.Visible)
-                {
-                    _btnCancelConnect.Location = new Point(x, 6);
-                }
-            };
-
-            Panel centerBox = new Panel
-            {
-                Width = 500,
-                Height = 160,
-                BackColor = Color.Transparent
-            };
-            centerBox.Controls.Add(buttonsHost);
-            centerBox.Controls.Add(_overlaySubtitle);
-            centerBox.Controls.Add(_overlayTitle);
-
-            _overlayPanel.Controls.Add(centerBox);
-            _overlayPanel.Resize += delegate
-            {
-                centerBox.Location = new Point(
-                    Math.Max(0, (_overlayPanel.Width - centerBox.Width) / 2),
-                    Math.Max(0, (_overlayPanel.Height - centerBox.Height) / 2));
-            };
+            _overlayPanel.Controls.Add(_overlayTitle);
+            _overlayPanel.Controls.Add(_overlaySubtitle);
+            _overlayPanel.Controls.Add(_btnReconnect);
+            _overlayPanel.Controls.Add(_btnClose);
+            _overlayPanel.Controls.Add(_btnCancelConnect);
+            _overlayPanel.Resize += delegate { LayoutOverlay(); };
 
             Controls.Add(_overlayPanel);
             _overlayPanel.BringToFront();
+            LayoutOverlay();
+        }
+
+        private static string NormalizeOverlayText(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return "";
+            string s = text.Replace("\r\n", "\n").Replace("\r", "\n").Trim();
+            while (s.IndexOf("\n\n", StringComparison.Ordinal) >= 0)
+            {
+                s = s.Replace("\n\n", "\n");
+            }
+            return s.Replace("\n", "\r\n");
+        }
+
+        private static int MeasureWrappedHeight(string text, Font font, int width)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            int measureW = Math.Max(40, width - 6);
+            Size sz = TextRenderer.MeasureText(
+                text,
+                font,
+                new Size(measureW, 4000),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+            return Math.Max(font.Height + 2, sz.Height + 4);
+        }
+
+        private void LayoutOverlay()
+        {
+            if (IsDisposed || _overlayPanel == null || _overlayTitle == null || _overlaySubtitle == null)
+            {
+                return;
+            }
+
+            int panelW = Math.Max(80, _overlayPanel.ClientSize.Width);
+            int panelH = Math.Max(60, _overlayPanel.ClientSize.Height);
+
+            bool isTiny = (panelW < 260 || panelH < 155);
+            bool isCompact = !isTiny && (panelW < 440 || panelH < 235);
+
+            Font titleFont = isTiny ? _ovTitleFontTiny : (isCompact ? _ovTitleFontCompact : _ovTitleFontLarge);
+            Font subFont = isTiny ? _ovSubFontTiny : (isCompact ? _ovSubFontCompact : _ovSubFontLarge);
+            Font btnFont = isTiny ? _ovBtnFontTiny : (isCompact ? _ovBtnFontCompact : _ovBtnFontLarge);
+
+            if (!object.ReferenceEquals(_overlayTitle.Font, titleFont)) _overlayTitle.Font = titleFont;
+            if (!object.ReferenceEquals(_overlaySubtitle.Font, subFont)) _overlaySubtitle.Font = subFont;
+            if (!object.ReferenceEquals(_btnReconnect.Font, btnFont)) _btnReconnect.Font = btnFont;
+            if (!object.ReferenceEquals(_btnClose.Font, btnFont)) _btnClose.Font = btnFont;
+            if (!object.ReferenceEquals(_btnCancelConnect.Font, btnFont)) _btnCancelConnect.Font = btnFont;
+
+            int sidePad = isTiny ? 8 : (isCompact ? 14 : 28);
+            int maxW = Math.Max(360, _ovTitleFontLarge.Height * 24);
+            int contentW = Math.Max(60, Math.Min(maxW, panelW - sidePad * 2));
+
+            int titleH = MeasureWrappedHeight(_overlayTitle.Text, titleFont, contentW);
+            bool hasSub = !string.IsNullOrEmpty(_overlaySubtitle.Text);
+            int subH = hasSub ? MeasureWrappedHeight(_overlaySubtitle.Text, subFont, contentW) : 0;
+
+            List<Button> visBtns = new List<Button>(2);
+            if (_btnReconnect.Visible) visBtns.Add(_btnReconnect);
+            if (_btnClose.Visible) visBtns.Add(_btnClose);
+            if (_btnCancelConnect.Visible) visBtns.Add(_btnCancelConnect);
+
+            int btnH = isTiny ? 24 : (isCompact ? 28 : 34);
+            int btnPadX = isTiny ? 12 : (isCompact ? 20 : 28);
+            int minBtnW = isTiny ? 64 : (isCompact ? 96 : 132);
+            int btnGap = isTiny ? 6 : 10;
+            int stackGap = 6;
+
+            int[] btnWidths = new int[visBtns.Count];
+            int[] btnTextWidths = new int[visBtns.Count];
+            for (int i = 0; i < visBtns.Count; i++)
+            {
+                int tw = TextRenderer.MeasureText(
+                    visBtns[i].Text ?? "",
+                    btnFont,
+                    new Size(2000, btnH),
+                    TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+                btnTextWidths[i] = tw;
+                btnWidths[i] = Math.Min(contentW, Math.Max(minBtnW, tw + btnPadX));
+            }
+
+            bool stackVert = false;
+            if (visBtns.Count == 2)
+            {
+                if (btnWidths[0] + btnGap + btnWidths[1] > contentW)
+                {
+                    int minNeeded0 = btnTextWidths[0] + 12;
+                    int minNeeded1 = btnTextWidths[1] + 12;
+                    if (minNeeded0 + btnGap + minNeeded1 <= contentW)
+                    {
+                        int half = (contentW - btnGap) / 2;
+                        int w0 = Math.Max(minNeeded0, half);
+                        int w1 = contentW - btnGap - w0;
+                        if (w1 < minNeeded1)
+                        {
+                            w1 = minNeeded1;
+                            w0 = contentW - btnGap - w1;
+                        }
+                        btnWidths[0] = Math.Max(40, w0);
+                        btnWidths[1] = Math.Max(40, w1);
+                    }
+                    else
+                    {
+                        stackVert = true;
+                        int stackedW = Math.Min(contentW, Math.Max(btnWidths[0], btnWidths[1]));
+                        btnWidths[0] = stackedW;
+                        btnWidths[1] = stackedW;
+                    }
+                }
+            }
+
+            int btnsBlockH = 0;
+            if (visBtns.Count == 1)
+            {
+                btnsBlockH = btnH;
+            }
+            else if (visBtns.Count >= 2)
+            {
+                btnsBlockH = stackVert ? (btnH * visBtns.Count + stackGap * (visBtns.Count - 1)) : btnH;
+            }
+
+            int gapTitleSub = hasSub ? (isTiny ? 4 : (isCompact ? 6 : 10)) : 0;
+            int gapSubBtns = (visBtns.Count > 0) ? (isTiny ? 8 : (isCompact ? 12 : 18)) : 0;
+            int availH = Math.Max(40, panelH - (isTiny ? 8 : 16));
+            int totalH = titleH + gapTitleSub + subH + gapSubBtns + btnsBlockH;
+
+            if (totalH > availH && hasSub)
+            {
+                subH = Math.Max(subFont.Height + 2, availH - titleH - gapTitleSub - gapSubBtns - btnsBlockH);
+                totalH = titleH + gapTitleSub + subH + gapSubBtns + btnsBlockH;
+            }
+            if (totalH > availH)
+            {
+                titleH = Math.Max(titleFont.Height + 2, availH - gapTitleSub - subH - gapSubBtns - btnsBlockH);
+                totalH = titleH + gapTitleSub + subH + gapSubBtns + btnsBlockH;
+            }
+
+            int contentX = (panelW - contentW) / 2;
+            int curY = Math.Max(4, (panelH - totalH) / 2);
+
+            _overlayPanel.SuspendLayout();
+            try
+            {
+                _overlayTitle.SetBounds(contentX, curY, contentW, titleH);
+                curY += titleH + gapTitleSub;
+
+                _overlaySubtitle.Visible = hasSub;
+                if (hasSub)
+                {
+                    _overlaySubtitle.SetBounds(contentX, curY, contentW, subH);
+                    curY += subH;
+                }
+
+                curY += gapSubBtns;
+
+                if (visBtns.Count == 1)
+                {
+                    int bx = (panelW - btnWidths[0]) / 2;
+                    visBtns[0].SetBounds(bx, curY, btnWidths[0], btnH);
+                }
+                else if (visBtns.Count >= 2)
+                {
+                    if (!stackVert)
+                    {
+                        int rowW = btnGap * (visBtns.Count - 1);
+                        for (int i = 0; i < visBtns.Count; i++) rowW += btnWidths[i];
+                        int bx = (panelW - rowW) / 2;
+                        for (int i = 0; i < visBtns.Count; i++)
+                        {
+                            visBtns[i].SetBounds(bx, curY, btnWidths[i], btnH);
+                            bx += btnWidths[i] + btnGap;
+                        }
+                    }
+                    else
+                    {
+                        for (int i = 0; i < visBtns.Count; i++)
+                        {
+                            int bx = (panelW - btnWidths[i]) / 2;
+                            visBtns[i].SetBounds(bx, curY, btnWidths[i], btnH);
+                            curY += btnH + stackGap;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                _overlayPanel.ResumeLayout(true);
+            }
         }
 
         private void ApplyInitialLocation()
@@ -607,8 +776,26 @@ namespace LiteRDP.Forms
                     _statusCleanupTimer = null;
                 }
                 UnregisterWheelFilter();
+                DisposeFont(ref _ovTitleFontLarge);
+                DisposeFont(ref _ovSubFontLarge);
+                DisposeFont(ref _ovBtnFontLarge);
+                DisposeFont(ref _ovTitleFontCompact);
+                DisposeFont(ref _ovSubFontCompact);
+                DisposeFont(ref _ovBtnFontCompact);
+                DisposeFont(ref _ovTitleFontTiny);
+                DisposeFont(ref _ovSubFontTiny);
+                DisposeFont(ref _ovBtnFontTiny);
             }
             base.Dispose(disposing);
+        }
+
+        private static void DisposeFont(ref Font f)
+        {
+            if (f != null)
+            {
+                f.Dispose();
+                f = null;
+            }
         }
 
         protected override void WndProc(ref Message m)
@@ -1097,7 +1284,8 @@ namespace LiteRDP.Forms
                 {
                     if (!IsCancelledForGeneration(gen))
                     {
-                        _overlaySubtitle.Text = text;
+                        _overlaySubtitle.Text = NormalizeOverlayText(text);
+                        LayoutOverlay();
                     }
                 }));
             }
@@ -1219,14 +1407,112 @@ namespace LiteRDP.Forms
 
         private void ShowOverlay(string title, string subtitle, bool showActionButtons, bool showCancelButton)
         {
-            _overlayTitle.Text = title;
-            _overlaySubtitle.Text = subtitle;
+            _overlayTitle.Text = NormalizeOverlayText(title);
+            _overlaySubtitle.Text = NormalizeOverlayText(subtitle);
             _btnReconnect.Visible = showActionButtons;
             _btnClose.Visible = showActionButtons;
             _btnCancelConnect.Visible = showCancelButton;
             _overlayPanel.Visible = true;
             _overlayPanel.BringToFront();
-            _overlayPanel.PerformLayout();
+            if (_isBorderless && _borderlessBar != null)
+            {
+                _borderlessBar.BringToFront();
+            }
+            LayoutOverlay();
+        }
+
+        internal void ShowOverlayForTest(string title, string subtitle, bool showActionButtons, bool showCancelButton)
+        {
+            ShowOverlay(title, subtitle, showActionButtons, showCancelButton);
+        }
+
+        internal bool ValidateOverlayLayoutForTest(out string error)
+        {
+            error = "";
+            if (_overlayPanel == null || !_overlayPanel.Visible)
+            {
+                error = "Overlay panel is not visible.";
+                return false;
+            }
+
+            Rectangle client = _overlayPanel.ClientRectangle;
+            if (_overlayTitle.Left < client.Left || _overlayTitle.Right > client.Right
+                || _overlayTitle.Top < client.Top || _overlayTitle.Bottom > client.Bottom)
+            {
+                error = "Overlay title out of bounds: " + _overlayTitle.Bounds + " vs " + client;
+                return false;
+            }
+
+            if (_overlaySubtitle.Visible)
+            {
+                if (_overlaySubtitle.Left < client.Left || _overlaySubtitle.Right > client.Right
+                    || _overlaySubtitle.Top < client.Top || _overlaySubtitle.Bottom > client.Bottom)
+                {
+                    error = "Overlay subtitle out of bounds: " + _overlaySubtitle.Bounds + " vs " + client;
+                    return false;
+                }
+                if (_overlaySubtitle.Bounds.IntersectsWith(_overlayTitle.Bounds))
+                {
+                    error = "Overlay subtitle intersects title.";
+                    return false;
+                }
+            }
+
+            List<Button> visBtns = new List<Button>(2);
+            if (_btnReconnect.Visible) visBtns.Add(_btnReconnect);
+            if (_btnClose.Visible) visBtns.Add(_btnClose);
+            if (_btnCancelConnect.Visible) visBtns.Add(_btnCancelConnect);
+
+            for (int i = 0; i < visBtns.Count; i++)
+            {
+                Rectangle rb = visBtns[i].Bounds;
+                if (rb.Left < client.Left || rb.Right > client.Right || rb.Top < client.Top || rb.Bottom > client.Bottom)
+                {
+                    error = "Overlay button out of bounds: " + rb + " vs " + client;
+                    return false;
+                }
+                if (rb.IntersectsWith(_overlayTitle.Bounds))
+                {
+                    error = "Overlay button intersects title: " + rb + " vs " + _overlayTitle.Bounds;
+                    return false;
+                }
+                if (_overlaySubtitle.Visible && rb.IntersectsWith(_overlaySubtitle.Bounds))
+                {
+                    error = "Overlay button intersects subtitle: " + rb + " vs " + _overlaySubtitle.Bounds;
+                    return false;
+                }
+                for (int j = i + 1; j < visBtns.Count; j++)
+                {
+                    if (rb.IntersectsWith(visBtns[j].Bounds))
+                    {
+                        error = "Overlay buttons intersect each other: " + rb + " vs " + visBtns[j].Bounds;
+                        return false;
+                    }
+                }
+            }
+
+            if (visBtns.Count == 1)
+            {
+                int leftMargin = visBtns[0].Left;
+                int rightMargin = client.Width - visBtns[0].Right;
+                if (Math.Abs(leftMargin - rightMargin) > 2)
+                {
+                    error = string.Format("Single button not centered: left={0}, right={1}", leftMargin, rightMargin);
+                    return false;
+                }
+            }
+            else if (visBtns.Count == 2 && visBtns[0].Top == visBtns[1].Top)
+            {
+                int leftMargin = Math.Min(visBtns[0].Left, visBtns[1].Left);
+                int rightMargin = client.Width - Math.Max(visBtns[0].Right, visBtns[1].Right);
+                if (Math.Abs(leftMargin - rightMargin) > 2)
+                {
+                    error = string.Format("Button row not centered: left={0}, right={1}", leftMargin, rightMargin);
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void InitSystemMenu()
