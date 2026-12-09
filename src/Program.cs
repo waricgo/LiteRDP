@@ -532,6 +532,43 @@ namespace LiteRDP
                     sf.Close();
                 }
 
+                // 4c. Проверка отклонения битых координат (например LastWindowY = -24) и центрирования окна.
+                VmProfile offTopProf = new VmProfile
+                {
+                    Name = "CenterRecoverTest",
+                    Host = "127.0.0.1",
+                    WindowWidth = 403,
+                    WindowHeight = 211,
+                    RememberWindowBounds = true,
+                    LastWindowX = 749,
+                    LastWindowY = -24
+                };
+                using (SessionForm sfCenter = new SessionForm(offTopProf, null, false))
+                {
+                    sfCenter.ShowInTaskbar = false;
+                    sfCenter.Opacity = 0;
+                    sfCenter.Show();
+                    Application.DoEvents();
+
+                    Rectangle wa = Screen.FromControl(sfCenter).WorkingArea;
+                    if (sfCenter.Top <= wa.Top || sfCenter.Top < wa.Top + 50)
+                    {
+                        throw new InvalidOperationException("Expected SessionForm to ignore negative LastWindowY=-24 and center cleanly; got Bounds=" + sfCenter.Bounds + ", WorkingArea=" + wa);
+                    }
+                    int expectedCenterY = wa.Top + Math.Max(0, (wa.Height - sfCenter.Height) / 2);
+                    if (Math.Abs(sfCenter.Top - expectedCenterY) > 4)
+                    {
+                        throw new InvalidOperationException("Expected SessionForm centered Y near " + expectedCenterY + ", got " + sfCenter.Top);
+                    }
+                    sfCenter.Close();
+                    Application.DoEvents();
+                    if (!offTopProf.LastWindowY.HasValue || offTopProf.LastWindowY.Value < wa.Top)
+                    {
+                        throw new InvalidOperationException("Saved LastWindowY must be clamped inside WorkingArea.");
+                    }
+                    log.AppendLine(string.Format("SessionForm Offscreen Bounds Recovery OK: Centered={0},{1}", offTopProf.LastWindowX, offTopProf.LastWindowY));
+                }
+
                 // 5b. Проверка ThemeService и UpdateService.CompareVersions.
                 ThemeService.SetTheme("Dark");
                 if (!ThemeService.IsDark) throw new InvalidOperationException("ThemeService Dark mode failed.");

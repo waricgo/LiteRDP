@@ -645,21 +645,51 @@ namespace LiteRDP.Forms
             if (_profile.RememberWindowBounds && _profile.LastWindowX.HasValue && _profile.LastWindowY.HasValue)
             {
                 Point candidate = new Point(_profile.LastWindowX.Value, _profile.LastWindowY.Value);
-                Rectangle testRect = new Rectangle(candidate, new Size(Math.Min(200, Width), Math.Min(100, Height)));
-                foreach (Screen scr in Screen.AllScreens)
+                if (IsSavedLocationValid(candidate))
                 {
-                    if (scr.WorkingArea.IntersectsWith(testRect))
-                    {
-                        Location = candidate;
-                        return;
-                    }
+                    Location = candidate;
+                    return;
                 }
             }
 
-            Rectangle area = Screen.PrimaryScreen.WorkingArea;
+            Rectangle area = GetPreferredCenterWorkingArea();
             int x = area.Left + Math.Max(0, (area.Width - Width) / 2);
             int y = area.Top + Math.Max(0, (area.Height - Height) / 2);
             Location = new Point(x, y);
+        }
+
+        private bool IsSavedLocationValid(Point candidate)
+        {
+            int titleGrabH = _isBorderless ? 20 : Math.Max(28, SystemInformation.CaptionHeight + 12);
+            int minVisibleW = Math.Min(Math.Max(60, Width / 2), 100);
+            int minVisibleBottomSpace = Math.Min(Height, Math.Max(48, titleGrabH + 16));
+
+            foreach (Screen scr in Screen.AllScreens)
+            {
+                Rectangle wa = scr.WorkingArea;
+                bool horizontalOk = (candidate.X + Width >= wa.Left + minVisibleW)
+                                 && (candidate.X <= wa.Right - minVisibleW);
+                bool verticalOk = (candidate.Y >= wa.Top)
+                               && (candidate.Y <= wa.Bottom - minVisibleBottomSpace);
+                if (horizontalOk && verticalOk)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private Rectangle GetPreferredCenterWorkingArea()
+        {
+            try
+            {
+                Screen scr = Screen.FromPoint(Cursor.Position);
+                if (scr != null) return scr.WorkingArea;
+            }
+            catch
+            {
+            }
+            return Screen.PrimaryScreen.WorkingArea;
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -696,6 +726,7 @@ namespace LiteRDP.Forms
         {
             base.OnShown(e);
             ClientSize = new Size(_profile.WindowWidth, _profile.WindowHeight);
+            ApplyInitialLocation();
             _lastNormalClientSize = ClientSize;
             _lastNormalLocation = Location;
             _boundsInitialized = true;
@@ -1642,9 +1673,30 @@ namespace LiteRDP.Forms
                 _profile.WindowWidth = _lastNormalClientSize.Width;
                 _profile.WindowHeight = _lastNormalClientSize.Height;
             }
-            _profile.LastWindowX = _lastNormalLocation.X;
-            _profile.LastWindowY = _lastNormalLocation.Y;
+            Point safeLoc = ClampLocationToScreen(_lastNormalLocation);
+            _profile.LastWindowX = safeLoc.X;
+            _profile.LastWindowY = safeLoc.Y;
             PersistProfileChanges();
+        }
+
+        private Point ClampLocationToScreen(Point loc)
+        {
+            try
+            {
+                Point center = new Point(loc.X + Width / 2, loc.Y + Height / 2);
+                Rectangle wa = Screen.FromPoint(center).WorkingArea;
+                int minX = wa.Left - Math.Max(0, Width - 100);
+                int maxX = wa.Right - Math.Min(Width, 100);
+                int minY = wa.Top;
+                int maxY = Math.Max(wa.Top, wa.Bottom - Math.Min(Height, 60));
+                int clampedX = Math.Max(minX, Math.Min(maxX, loc.X));
+                int clampedY = Math.Max(minY, Math.Min(maxY, loc.Y));
+                return new Point(clampedX, clampedY);
+            }
+            catch
+            {
+                return loc;
+            }
         }
 
         private void PersistProfileChanges()
