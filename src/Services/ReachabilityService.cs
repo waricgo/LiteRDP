@@ -47,12 +47,14 @@ namespace LiteRDP.Services
             }
 
             Stopwatch sw = Stopwatch.StartNew();
+            WaitHandle wh = null;
             try
             {
                 using (TcpClient tcp = new TcpClient())
                 {
                     IAsyncResult ar = tcp.BeginConnect(host, port, null, null);
-                    if (ar.AsyncWaitHandle.WaitOne(timeoutMs))
+                    wh = ar != null ? ar.AsyncWaitHandle : null;
+                    if (wh != null && wh.WaitOne(timeoutMs))
                     {
                         tcp.EndConnect(ar);
                         sw.Stop();
@@ -63,6 +65,13 @@ namespace LiteRDP.Services
             }
             catch
             {
+            }
+            finally
+            {
+                if (wh != null)
+                {
+                    try { wh.Close(); } catch { }
+                }
             }
 
             return res;
@@ -95,36 +104,42 @@ namespace LiteRDP.Services
                 return;
             }
 
-            ThreadPool.QueueUserWorkItem(delegate
+            int workerCount = Math.Min(6, snapshot.Count);
+            int nextIndex = -1;
+            int remainingWorkers = workerCount;
+            for (int w = 0; w < workerCount; w++)
             {
-                int remaining = snapshot.Count;
-                Semaphore gate = new Semaphore(6, 6);
-                foreach (VmProfile p in snapshot)
+                ThreadPool.QueueUserWorkItem(delegate
                 {
-                    VmProfile captured = p;
-                    ThreadPool.QueueUserWorkItem(delegate
+                    try
                     {
-                        gate.WaitOne();
-                        try
+                        while (true)
                         {
-                            ReachabilityResult r = ProbeSingle(captured.Host, captured.Port, timeoutMs);
-                            if (onProfileProbed != null)
+                            int idx = Interlocked.Increment(ref nextIndex);
+                            if (idx >= snapshot.Count) break;
+                            VmProfile p = snapshot[idx];
+                            try
                             {
-                                onProfileProbed(captured.Id, r);
+                                ReachabilityResult r = ProbeSingle(p.Host, p.Port, timeoutMs);
+                                if (onProfileProbed != null)
+                                {
+                                    onProfileProbed(p.Id, r);
+                                }
+                            }
+                            catch
+                            {
                             }
                         }
-                        finally
+                    }
+                    finally
+                    {
+                        if (Interlocked.Decrement(ref remainingWorkers) == 0)
                         {
-                            gate.Release();
-                            if (Interlocked.Decrement(ref remaining) == 0)
-                            {
-                                try { gate.Close(); } catch { }
-                                if (onAllDone != null) onAllDone();
-                            }
+                            if (onAllDone != null) onAllDone();
                         }
-                    });
-                }
-            });
+                    }
+                });
+            }
         }
     }
 }

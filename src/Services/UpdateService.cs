@@ -26,8 +26,36 @@ namespace LiteRDP.Services
         public static string GetCurrentVersionString()
         {
             Version v = Assembly.GetExecutingAssembly().GetName().Version;
-            if (v == null) return "1.2.0";
+            if (v == null) return "1.3.5";
             return string.Format("{0}.{1}.{2}", v.Major, v.Minor, v.Build);
+        }
+
+        public static bool IsSafeReleaseUrl(string url)
+        {
+            Uri uri;
+            if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out uri))
+            {
+                return false;
+            }
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            if (!uri.IsDefaultPort)
+            {
+                return false;
+            }
+            if (!string.IsNullOrEmpty(uri.UserInfo))
+            {
+                return false;
+            }
+            if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+            string path = uri.AbsolutePath ?? "";
+            return path.Equals("/waricgo/LiteRDP/releases", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/waricgo/LiteRDP/releases/", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
@@ -89,6 +117,10 @@ namespace LiteRDP.Services
 
                     string latestTag = mTag.Success ? mTag.Groups[1].Value : "";
                     string htmlUrl = mUrl.Success ? mUrl.Groups[1].Value : FallbackReleasesPage;
+                    if (!IsSafeReleaseUrl(htmlUrl))
+                    {
+                        htmlUrl = FallbackReleasesPage;
+                    }
                     string current = GetCurrentVersionString();
 
                     UpdateCheckResult result = new UpdateCheckResult

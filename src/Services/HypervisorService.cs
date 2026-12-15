@@ -124,7 +124,7 @@ namespace LiteRDP.Services
         {
             if (string.IsNullOrWhiteSpace(vmIdentifier))
             {
-                throw new InvalidOperationException("Не указана виртуальная машина.");
+                throw new InvalidOperationException(Loc.T("hvs.err_no_vm"));
             }
 
             string id = vmIdentifier.Trim();
@@ -207,10 +207,10 @@ namespace LiteRDP.Services
             string vboxManage = FindVBoxManagePath();
             if (string.IsNullOrEmpty(vboxManage))
             {
-                throw new InvalidOperationException("Oracle VirtualBox (VBoxManage.exe) не найден на этом ПК.");
+                throw new InvalidOperationException(Loc.T("ed.hv_unavail_vbox"));
             }
 
-            if (reportStatus != null) reportStatus("VirtualBox: проверка состояния «" + vmName + "»...");
+            if (reportStatus != null) reportStatus(Loc.Tf("hvs.vbox_checking", vmName));
 
             int exitCode;
             string err;
@@ -229,7 +229,7 @@ namespace LiteRDP.Services
                         out err);
                     if (info.IndexOf("VMState=\"paused\"", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        if (reportStatus != null) reportStatus("VirtualBox: снятие с паузы «" + vmName + "»...");
+                        if (reportStatus != null) reportStatus(Loc.Tf("hvs.vbox_resuming", vmName));
                         RunHiddenProcess(
                             vboxManage,
                             "controlvm \"" + vmName.Replace("\"", "\\\"") + "\" resume",
@@ -243,7 +243,7 @@ namespace LiteRDP.Services
                 }
             }
 
-            if (reportStatus != null) reportStatus("VirtualBox: запуск ВМ «" + vmName + "» в фоне...");
+            if (reportStatus != null) reportStatus(Loc.Tf("hvs.vbox_starting", vmName));
             RunHiddenProcess(
                 vboxManage,
                 "startvm \"" + vmName.Replace("\"", "\\\"") + "\" --type headless",
@@ -254,7 +254,7 @@ namespace LiteRDP.Services
 
             if (exitCode != 0)
             {
-                throw new InvalidOperationException("Не удалось запустить ВМ VirtualBox «" + vmName + "»: " + err.Trim());
+                throw new InvalidOperationException(Loc.Tf("hvs.vbox_err_start", vmName, err.Trim()));
             }
 
             return new HyperVStartResult { StartedNow = true };
@@ -268,16 +268,16 @@ namespace LiteRDP.Services
             string vmrun = FindVmrunPath();
             if (string.IsNullOrEmpty(vmrun))
             {
-                throw new InvalidOperationException("VMware (vmrun.exe) не найден на этом ПК.");
+                throw new InvalidOperationException(Loc.T("hvs.vmware_not_found"));
             }
 
             string vmxPath = ResolveVMwareVmxPath(vmIdentifier);
             if (string.IsNullOrEmpty(vmxPath) || !File.Exists(vmxPath))
             {
-                throw new InvalidOperationException("Не найден .vmx файл виртуальной машины VMware: " + vmIdentifier);
+                throw new InvalidOperationException(Loc.Tf("hvs.vmware_no_vmx", vmIdentifier));
             }
 
-            if (reportStatus != null) reportStatus("VMware: проверка состояния ВМ...");
+            if (reportStatus != null) reportStatus(Loc.T("hvs.vmware_checking"));
             int exitCode;
             string err;
             string listOut = RunHiddenProcess(vmrun, "list", 8000, isCancelled, out exitCode, out err);
@@ -289,7 +289,7 @@ namespace LiteRDP.Services
                 }
             }
 
-            if (reportStatus != null) reportStatus("VMware: запуск ВМ в фоне...");
+            if (reportStatus != null) reportStatus(Loc.T("hvs.vmware_starting"));
             RunHiddenProcess(
                 vmrun,
                 "start \"" + vmxPath + "\" nogui",
@@ -300,7 +300,7 @@ namespace LiteRDP.Services
 
             if (exitCode != 0)
             {
-                throw new InvalidOperationException("Не удалось запустить ВМ VMware: " + err.Trim());
+                throw new InvalidOperationException(Loc.Tf("hvs.vmware_err_start", err.Trim()));
             }
 
             return new HyperVStartResult { StartedNow = true };
@@ -571,12 +571,12 @@ namespace LiteRDP.Services
                     if (isCancelled != null && isCancelled())
                     {
                         try { proc.Kill(); } catch { }
-                        throw new OperationCanceledException("Отменено пользователем.");
+                        throw new OperationCanceledException(Loc.T("hv.err_cancelled"));
                     }
                     if (sw.ElapsedMilliseconds > timeoutMs)
                     {
                         try { proc.Kill(); } catch { }
-                        throw new TimeoutException("Превышено время ожидания ответа от " + Path.GetFileName(fileName));
+                        throw new TimeoutException(Loc.Tf("hvs.err_timeout", Path.GetFileName(fileName)));
                     }
                     Thread.Sleep(100);
                 }

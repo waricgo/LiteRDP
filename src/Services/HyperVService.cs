@@ -95,7 +95,7 @@ namespace LiteRDP.Services
         {
             if (string.IsNullOrWhiteSpace(vmName))
             {
-                throw new InvalidOperationException("Не указано имя виртуальной машины Hyper-V.");
+                throw new InvalidOperationException(Loc.T("hv.err_no_vm"));
             }
 
             try
@@ -112,7 +112,7 @@ namespace LiteRDP.Services
                 {
                     return RunElevatedHyperVHelper(vmName.Trim(), true, wantAutoIp, reportStatus, isCancelled);
                 }
-                throw new InvalidOperationException("Ошибка WMI Hyper-V: " + ex.Message, ex);
+                throw new InvalidOperationException(Loc.Tf("hv.err_wmi", ex.Message), ex);
             }
         }
 
@@ -128,7 +128,7 @@ namespace LiteRDP.Services
             {
                 if (vm == null)
                 {
-                    throw new InvalidOperationException("Виртуальная машина Hyper-V «" + vmName + "» не найдена на этом ПК.");
+                    throw new InvalidOperationException(Loc.Tf("hv.err_not_found", vmName));
                 }
 
                 ushort state = Convert.ToUInt16(vm["EnabledState"]);
@@ -139,12 +139,12 @@ namespace LiteRDP.Services
 
                 if (state == 10 || state == 32770)
                 {
-                    if (reportStatus != null) reportStatus("Hyper-V: ВМ «" + vmName + "» уже запускается...");
+                    if (reportStatus != null) reportStatus(Loc.Tf("hv.status_starting", vmName));
                     WaitForVmRunningState(vm, 45, isCancelled);
                     return new HyperVStartResult { StartedNow = true };
                 }
 
-                if (reportStatus != null) reportStatus("Hyper-V: запуск ВМ «" + vmName + "»...");
+                if (reportStatus != null) reportStatus(Loc.Tf("hv.status_start", vmName));
                 ManagementBaseObject inParams = vm.GetMethodParameters("RequestStateChange");
                 inParams["RequestedState"] = (ushort)2; // Enabled / Running
                 ManagementBaseObject outParams = vm.InvokeMethod("RequestStateChange", inParams, null);
@@ -161,7 +161,7 @@ namespace LiteRDP.Services
                     return new HyperVStartResult { StartedNow = true };
                 }
 
-                throw new InvalidOperationException(string.Format("Не удалось запустить ВМ «{0}» (код WMI: {1}).", vmName, ret));
+                throw new InvalidOperationException(Loc.Tf("hv.err_start_wmi", vmName, ret));
             }
         }
 
@@ -172,7 +172,7 @@ namespace LiteRDP.Services
             {
                 if (isCancelled != null && isCancelled())
                 {
-                    throw new OperationCanceledException("Запуск отменён пользователем.");
+                    throw new OperationCanceledException(Loc.T("hv.err_cancelled"));
                 }
 
                 try
@@ -191,7 +191,7 @@ namespace LiteRDP.Services
                 Thread.Sleep(500);
             }
 
-            throw new TimeoutException("ВМ Hyper-V не перешла в состояние «Работает» за отведённое время.");
+            throw new TimeoutException(Loc.T("hv.err_timeout"));
         }
 
         public static string TryGetVmIpv4(string vmName, out bool accessDenied)
@@ -291,14 +291,14 @@ namespace LiteRDP.Services
         {
             if (isCancelled != null && isCancelled())
             {
-                throw new OperationCanceledException("Отменено.");
+                throw new OperationCanceledException(Loc.T("hv.err_cancelled"));
             }
 
             if (reportStatus != null)
             {
                 reportStatus(startIfNeeded
-                    ? "Hyper-V: запрос прав (UAC) для запуска «" + vmName + "»..."
-                    : "Hyper-V: запрос прав (UAC) для определения IP «" + vmName + "»...");
+                    ? Loc.Tf("hv.status_uac_start", vmName)
+                    : Loc.Tf("hv.status_uac_ip", vmName));
             }
 
             string id = Guid.NewGuid().ToString("N");
@@ -312,7 +312,7 @@ namespace LiteRDP.Services
             ps.AppendLine("$ErrorActionPreference = 'Stop'");
             ps.AppendLine("$out = '" + safeOut + "'");
             ps.AppendLine("try {");
-            ps.AppendLine("  $vm = Get-VM -Name '" + safeVm + "' -ErrorAction Stop");
+            ps.AppendLine("  $vm = Get-VM -Name '" + safeVm + "' -ErrorAction Stop | Select-Object -First 1");
             ps.AppendLine("  $status = 'ALREADY'");
             if (startIfNeeded)
             {
@@ -362,14 +362,14 @@ namespace LiteRDP.Services
                 {
                     if (ex.NativeErrorCode == 1223) // User cancelled UAC
                     {
-                        throw new OperationCanceledException("Запрос прав (UAC) отменён пользователем.");
+                        throw new OperationCanceledException(Loc.T("hv.err_uac_cancelled"));
                     }
                     throw;
                 }
 
                 if (proc == null)
                 {
-                    throw new InvalidOperationException("Не удалось запустить процесс PowerShell для Hyper-V.");
+                    throw new InvalidOperationException(Loc.T("hv.err_ps_start"));
                 }
 
                 while (!proc.HasExited)
@@ -377,14 +377,14 @@ namespace LiteRDP.Services
                     if (isCancelled != null && isCancelled())
                     {
                         try { proc.Kill(); } catch { }
-                        throw new OperationCanceledException("Запуск отменён пользователем.");
+                        throw new OperationCanceledException(Loc.T("hv.err_cancelled"));
                     }
                     Thread.Sleep(250);
                 }
 
                 if (!File.Exists(outPath))
                 {
-                    throw new InvalidOperationException("Не удалось получить результат операции Hyper-V.");
+                    throw new InvalidOperationException(Loc.T("hv.err_no_result"));
                 }
 
                 HyperVStartResult result = new HyperVStartResult();
@@ -480,12 +480,14 @@ namespace LiteRDP.Services
                     if (onSecondElapsed != null) onSecondElapsed(sec);
                 }
 
+                WaitHandle wh = null;
                 try
                 {
                     using (TcpClient tcp = new TcpClient())
                     {
                         IAsyncResult ar = tcp.BeginConnect(host, port, null, null);
-                        if (ar.AsyncWaitHandle.WaitOne(800))
+                        wh = ar != null ? ar.AsyncWaitHandle : null;
+                        if (wh != null && wh.WaitOne(800))
                         {
                             tcp.EndConnect(ar);
                             return true;
@@ -494,6 +496,13 @@ namespace LiteRDP.Services
                 }
                 catch
                 {
+                }
+                finally
+                {
+                    if (wh != null)
+                    {
+                        try { wh.Close(); } catch { }
+                    }
                 }
 
                 Thread.Sleep(400);

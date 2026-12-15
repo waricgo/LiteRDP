@@ -47,7 +47,7 @@ namespace LiteRDP.Services
                     if (prog != null)
                     {
                         string curDesc = prog.GetValue("") as string;
-                        string desc = "Подключение к виртуальной машине LiteRDP";
+                        string desc = Loc.T("assoc.lrdp_desc");
                         if (!string.Equals(curDesc, desc, StringComparison.Ordinal))
                         {
                             prog.SetValue("", desc, RegistryValueKind.String);

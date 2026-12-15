@@ -14,7 +14,7 @@ namespace LiteRDP.Forms
         private readonly bool _requireConfirm;
         private TextBox _txtPass;
         private TextBox _txtConfirm;
-        private CheckBox _chkShow;
+        private ThemedCheckBox _chkShow;
 
         public string MasterPassword
         {
@@ -34,38 +34,83 @@ namespace LiteRDP.Forms
             ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
         }
 
+        private int MeasureTextWidth(string text)
+        {
+            return TextRenderer.MeasureText(
+                text ?? "",
+                Font,
+                new Size(2000, 100),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        }
+
         private void InitializeUi()
         {
             Text = _requireConfirm ? Loc.T("bak.export_title") : Loc.T("bak.import_title");
             Icon = Program.GetAppIcon();
             Font = new Font("Segoe UI", 9.5f);
+            AutoScaleMode = AutoScaleMode.Font;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(430, _requireConfirm ? 215 : 170);
+
+            int dlgW = 476;
+            int margin = 16;
+            int promptW = dlgW - margin * 2;
+            string promptText = _requireConfirm ? Loc.T("bak.prompt_export") : Loc.T("bak.prompt_import");
+            Size promptMeasured = TextRenderer.MeasureText(
+                promptText,
+                Font,
+                new Size(promptW, 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            int promptH = Math.Max(34, promptMeasured.Height + 6);
 
             Label lblPrompt = new Label
             {
-                Text = _requireConfirm ? Loc.T("bak.prompt_export") : Loc.T("bak.prompt_import"),
-                Location = new Point(16, 14),
-                Size = new Size(398, 38)
+                Text = promptText,
+                Location = new Point(margin, 14),
+                Size = new Size(promptW, promptH),
+                UseMnemonic = false
             };
             Controls.Add(lblPrompt);
 
-            int y = 58;
+            int y = 14 + promptH + 10;
+            string passText = Loc.T("bak.lbl_pass");
             Label lblPass = new Label
             {
-                Text = Loc.T("bak.lbl_pass"),
-                Location = new Point(16, y + 3),
-                AutoSize = true
+                Text = passText,
+                Location = new Point(margin, y + 3),
+                AutoSize = true,
+                UseMnemonic = false
             };
             Controls.Add(lblPass);
 
+            int maxLblW = MeasureTextWidth(passText);
+            Label lblConfirm = null;
+            if (_requireConfirm)
+            {
+                string confirmText = Loc.T("bak.lbl_confirm");
+                lblConfirm = new Label
+                {
+                    Text = confirmText,
+                    AutoSize = true,
+                    UseMnemonic = false
+                };
+                maxLblW = Math.Max(maxLblW, MeasureTextWidth(confirmText));
+            }
+
+            int inpX = Math.Max(200, margin + maxLblW + 14);
+            int inpW = Math.Max(180, dlgW - margin - inpX);
+            if (inpX + inpW + margin > dlgW)
+            {
+                dlgW = inpX + inpW + margin;
+                lblPrompt.Width = dlgW - margin * 2;
+            }
+
             _txtPass = new TextBox
             {
-                Location = new Point(160, y),
-                Size = new Size(254, 25),
+                Location = new Point(inpX, y),
+                Size = new Size(inpW, 25),
                 BorderStyle = BorderStyle.FixedSingle,
                 UseSystemPasswordChar = true
             };
@@ -73,20 +118,15 @@ namespace LiteRDP.Forms
             Controls.Add(_txtPass);
             y += 34;
 
-            if (_requireConfirm)
+            if (_requireConfirm && lblConfirm != null)
             {
-                Label lblConfirm = new Label
-                {
-                    Text = Loc.T("bak.lbl_confirm"),
-                    Location = new Point(16, y + 3),
-                    AutoSize = true
-                };
+                lblConfirm.Location = new Point(margin, y + 3);
                 Controls.Add(lblConfirm);
 
                 _txtConfirm = new TextBox
                 {
-                    Location = new Point(160, y),
-                    Size = new Size(254, 25),
+                    Location = new Point(inpX, y),
+                    Size = new Size(inpW, 25),
                     BorderStyle = BorderStyle.FixedSingle,
                     UseSystemPasswordChar = true
                 };
@@ -95,10 +135,10 @@ namespace LiteRDP.Forms
                 y += 34;
             }
 
-            _chkShow = new CheckBox
+            _chkShow = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_show_pass"),
-                Location = new Point(160, y),
+                Location = new Point(inpX, y),
                 AutoSize = true
             };
             _chkShow.CheckedChanged += delegate
@@ -108,32 +148,37 @@ namespace LiteRDP.Forms
                 if (_txtConfirm != null) _txtConfirm.UseSystemPasswordChar = hide;
             };
             Controls.Add(_chkShow);
-            y += 36;
+            y += Math.Max(34, _chkShow.GetPreferredSize(Size.Empty).Height + 12);
 
-            Button btnOk = new ThemedButton
-            {
-                Text = Loc.T("ed.btn_save"),
-                Tag = "theme:primary",
-                Location = new Point(206, y),
-                Size = new Size(100, 30),
-                FlatStyle = FlatStyle.Flat
-            };
-            if (!_requireConfirm) btnOk.Text = Loc.T("btn.import");
-            btnOk.FlatAppearance.BorderSize = 0;
-            btnOk.Click += OnOkClick;
+            string okText = _requireConfirm ? Loc.T("ed.btn_save") : Loc.T("btn.import");
+            string cancelText = Loc.T("ed.btn_cancel");
+            int okW = Math.Max(100, TextRenderer.MeasureText(okText, Font, new Size(int.MaxValue, 30), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + 20);
+            int cancelW = Math.Max(100, TextRenderer.MeasureText(cancelText, Font, new Size(int.MaxValue, 30), TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + 20);
 
             Button btnCancel = new ThemedButton
             {
-                Text = Loc.T("ed.btn_cancel"),
-                Location = new Point(314, y),
-                Size = new Size(100, 30),
+                Text = cancelText,
+                Location = new Point(dlgW - margin - cancelW, y),
+                Size = new Size(cancelW, 30),
                 DialogResult = DialogResult.Cancel
             };
+
+            Button btnOk = new ThemedButton
+            {
+                Text = okText,
+                Tag = "theme:primary",
+                Location = new Point(btnCancel.Left - 8 - okW, y),
+                Size = new Size(okW, 30),
+                FlatStyle = FlatStyle.Flat
+            };
+            btnOk.FlatAppearance.BorderSize = 0;
+            btnOk.Click += OnOkClick;
 
             Controls.Add(btnOk);
             Controls.Add(btnCancel);
             AcceptButton = btnOk;
             CancelButton = btnCancel;
+            ClientSize = new Size(dlgW, y + 30 + 16);
         }
 
         private void OnOkClick(object sender, EventArgs e)

@@ -23,12 +23,17 @@ namespace LiteRDP.Forms
         private readonly AppConfig _config;
 
         private Panel _topBar;
+        private FlowLayoutPanel _buttonsFlow;
+        private Panel _themeHost;
+        private Panel _langHost;
         private Panel _filterBar;
+        private FlowLayoutPanel _leftFilters;
+        private FlowLayoutPanel _rightTools;
         private Panel _hintBar;
         private TextBox _txtSearch;
         private ThemedComboBox _cmbGroupFilter;
         private Button _btnOpenGroup;
-        private CheckBox _chkGroupView;
+        private ThemedCheckBox _chkGroupView;
         private Button _btnPing;
         private Button _btnBackup;
         private Button _btnUpdates;
@@ -42,6 +47,8 @@ namespace LiteRDP.Forms
 
         private ListView _listView;
         private DarkListHeaderPainter _headerPainter;
+        private Font _listBoldFont;
+        private readonly List<ToolbarCellInfo> _toolbarCells = new List<ToolbarCellInfo>();
         private Button _btnConnect;
         private Button _btnAdd;
         private Button _btnEdit;
@@ -71,10 +78,43 @@ namespace LiteRDP.Forms
             new Dictionary<string, ReachabilityResult>(StringComparer.OrdinalIgnoreCase);
         private HashSet<string> _demoOpenIds;
         private bool _isProbing;
+        private int _reachabilityGen;
+        private bool _resizingColumns;
         private bool _suppressAutoPing;
         private int _hoveredPinIndex = -1;
         private int _hoveredPinBtn = 0; // 0 = none, 1 = Start, 2 = Taskbar
         private Font _pinBtnFont;
+
+        private static readonly int[] BaseColumnWidths = new int[] { 150, 82, 136, 98, 132, 130, 166, 128, 146 };
+        private static readonly int[] MinColumnWidths = new int[] { 110, 65, 105, 76, 105, 105, 120, 96, 124 };
+
+        private sealed class ToolbarCellInfo
+        {
+            public Panel Cell;
+            public Button Button;
+            public Label Caption;
+            public int BaseWidth;
+        }
+
+        private const int LVM_SETGROUPMETRICS = 0x109B;
+        private const uint LVGMF_TEXTCOLOR = 0x00000004;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct LVGROUPMETRICS
+        {
+            public uint cbSize;
+            public uint mask;
+            public uint Left;
+            public uint Top;
+            public uint Right;
+            public uint Bottom;
+            public int crLeft;
+            public int crTop;
+            public int crRight;
+            public int crBottom;
+            public int crHeader;
+            public int crFooter;
+        }
 
         public bool SuppressAutoPing
         {
@@ -103,6 +143,7 @@ namespace LiteRDP.Forms
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            ScaleColumnsProportionally();
             if (!_suppressAutoPing && _config.Profiles.Count > 0)
             {
                 _autoPingTimer = new Timer { Interval = 250 };
@@ -172,10 +213,11 @@ namespace LiteRDP.Forms
             Icon = Program.GetAppIcon();
             Font = new Font("Segoe UI", 9.5f);
             AutoScaleMode = AutoScaleMode.Font;
-            MinimumSize = new Size(1100, 480);
-            ClientSize = new Size(
-                Math.Max(1180, _config.MainWindowWidth),
-                Math.Max(520, _config.MainWindowHeight));
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            MinimumSize = new Size(Math.Min(1100, wa.Width), Math.Min(480, wa.Height));
+            int initW = Math.Min(Math.Max(16, wa.Width - 16), Math.Max(MinimumSize.Width, _config.MainWindowWidth));
+            int initH = Math.Min(Math.Max(16, wa.Height - 40), Math.Max(MinimumSize.Height, _config.MainWindowHeight));
+            ClientSize = new Size(initW, initH);
             StartPosition = FormStartPosition.CenterScreen;
             AllowDrop = true;
             _pinBtnFont = new Font("Segoe UI", 8.0f);
@@ -199,7 +241,7 @@ namespace LiteRDP.Forms
                 Padding = new Padding(10, 8, 10, 4)
             };
 
-            FlowLayoutPanel buttonsFlow = new FlowLayoutPanel
+            _buttonsFlow = new FlowLayoutPanel
             {
                 Dock = DockStyle.Left,
                 AutoSize = true,
@@ -207,14 +249,14 @@ namespace LiteRDP.Forms
                 FlowDirection = FlowDirection.LeftToRight
             };
 
-            _btnConnect = AddToolbarAction(buttonsFlow, "btn.connect", "btn.connect.cap", 110, "btn.connect.hint", out _lblConnectCap);
-            _btnAdd = AddToolbarAction(buttonsFlow, "btn.add", "btn.add.cap", 90, "btn.add.hint", out _lblAddCap);
-            _btnEdit = AddToolbarAction(buttonsFlow, "btn.edit", "btn.edit.cap", 82, "btn.edit.hint", out _lblEditCap);
-            _btnDuplicate = AddToolbarAction(buttonsFlow, "btn.copy", "btn.copy.cap", 72, "btn.copy.hint", out _lblDuplicateCap);
-            _btnDelete = AddToolbarAction(buttonsFlow, "btn.delete", "btn.delete.cap", 76, "btn.delete.hint", out _lblDeleteCap);
-            _btnSaveLrdp = AddToolbarAction(buttonsFlow, "btn.lrdp", "btn.lrdp.cap", 112, "btn.lrdp.hint", out _lblSaveLrdpCap);
-            _btnImport = AddToolbarAction(buttonsFlow, "btn.import", "btn.import.cap", 78, "btn.import.hint", out _lblImportCap);
-            _btnTileWindows = AddToolbarAction(buttonsFlow, "btn.tile", "btn.tile.cap", 104, "btn.tile.hint", out _lblTileCap);
+            _btnConnect = AddToolbarAction(_buttonsFlow, "btn.connect", "btn.connect.cap", 110, "btn.connect.hint", out _lblConnectCap);
+            _btnAdd = AddToolbarAction(_buttonsFlow, "btn.add", "btn.add.cap", 90, "btn.add.hint", out _lblAddCap);
+            _btnEdit = AddToolbarAction(_buttonsFlow, "btn.edit", "btn.edit.cap", 82, "btn.edit.hint", out _lblEditCap);
+            _btnDuplicate = AddToolbarAction(_buttonsFlow, "btn.copy", "btn.copy.cap", 72, "btn.copy.hint", out _lblDuplicateCap);
+            _btnDelete = AddToolbarAction(_buttonsFlow, "btn.delete", "btn.delete.cap", 76, "btn.delete.hint", out _lblDeleteCap);
+            _btnSaveLrdp = AddToolbarAction(_buttonsFlow, "btn.lrdp", "btn.lrdp.cap", 112, "btn.lrdp.hint", out _lblSaveLrdpCap);
+            _btnImport = AddToolbarAction(_buttonsFlow, "btn.import", "btn.import.cap", 78, "btn.import.hint", out _lblImportCap);
+            _btnTileWindows = AddToolbarAction(_buttonsFlow, "btn.tile", "btn.tile.cap", 104, "btn.tile.hint", out _lblTileCap);
 
             _btnConnect.Click += delegate { ConnectSelected(); };
             _btnAdd.Click += delegate { AddProfile(); };
@@ -225,7 +267,7 @@ namespace LiteRDP.Forms
             _btnImport.Click += delegate { ImportFile(); };
             _btnTileWindows.Click += delegate { _context.TileOpenWindows(Screen.FromControl(this)); };
 
-            Panel themeHost = new Panel
+            _themeHost = new Panel
             {
                 Dock = DockStyle.Right,
                 Width = 104,
@@ -246,10 +288,10 @@ namespace LiteRDP.Forms
                 Font = new Font("Segoe UI", 7.8f)
             };
             BindHintEvents(_lblThemeCaption, "theme.hint");
-            themeHost.Controls.Add(_lblThemeCaption);
-            themeHost.Controls.Add(_cmbTheme);
+            _themeHost.Controls.Add(_lblThemeCaption);
+            _themeHost.Controls.Add(_cmbTheme);
 
-            Panel langHost = new Panel
+            _langHost = new Panel
             {
                 Dock = DockStyle.Right,
                 Width = 124,
@@ -279,12 +321,12 @@ namespace LiteRDP.Forms
                 Font = new Font("Segoe UI", 7.8f)
             };
             BindHintEvents(_lblLangCaption, "main.lang.hint");
-            langHost.Controls.Add(_lblLangCaption);
-            langHost.Controls.Add(_cmbLanguage);
+            _langHost.Controls.Add(_lblLangCaption);
+            _langHost.Controls.Add(_cmbLanguage);
 
-            _topBar.Controls.Add(buttonsFlow);
-            _topBar.Controls.Add(themeHost);
-            _topBar.Controls.Add(langHost);
+            _topBar.Controls.Add(_buttonsFlow);
+            _topBar.Controls.Add(_themeHost);
+            _topBar.Controls.Add(_langHost);
 
             // === Row 2: Filter bar (Group filter + Open Group + Group view + Search | Ping + Backup + Updates) ===
             _filterBar = new Panel
@@ -294,7 +336,7 @@ namespace LiteRDP.Forms
                 Padding = new Padding(10, 5, 10, 5)
             };
 
-            FlowLayoutPanel leftFilters = new FlowLayoutPanel
+            _leftFilters = new FlowLayoutPanel
             {
                 Dock = DockStyle.Left,
                 AutoSize = true,
@@ -324,7 +366,7 @@ namespace LiteRDP.Forms
             _btnOpenGroup.Click += delegate { OpenCurrentGroup(); };
             BindHintEvents(_btnOpenGroup, "main.btn_open_group.hint");
 
-            _chkGroupView = new CheckBox
+            _chkGroupView = new ThemedCheckBox
             {
                 AutoSize = true,
                 Checked = _config.ShowGroups,
@@ -340,20 +382,22 @@ namespace LiteRDP.Forms
             _txtSearch = new TextBox
             {
                 Width = 195,
+                Height = 25,
+                AutoSize = false,
                 BorderStyle = BorderStyle.FixedSingle,
-                Margin = new Padding(0, 1, 0, 0)
+                Margin = new Padding(0, 0, 0, 0)
             };
             DarkBorderHelper.Attach(_txtSearch);
             _txtSearch.TextChanged += delegate { RefreshProfilesView(); };
             _txtSearch.HandleCreated += delegate { UpdateSearchPlaceholder(); };
             BindHintEvents(_txtSearch, "main.search.hint");
 
-            leftFilters.Controls.Add(_cmbGroupFilter);
-            leftFilters.Controls.Add(_btnOpenGroup);
-            leftFilters.Controls.Add(_chkGroupView);
-            leftFilters.Controls.Add(_txtSearch);
+            _leftFilters.Controls.Add(_cmbGroupFilter);
+            _leftFilters.Controls.Add(_btnOpenGroup);
+            _leftFilters.Controls.Add(_chkGroupView);
+            _leftFilters.Controls.Add(_txtSearch);
 
-            FlowLayoutPanel rightTools = new FlowLayoutPanel
+            _rightTools = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
                 AutoSize = true,
@@ -394,12 +438,12 @@ namespace LiteRDP.Forms
             _btnUpdates.Click += OnCheckUpdatesClick;
             BindHintEvents(_btnUpdates, "main.btn_updates.hint");
 
-            rightTools.Controls.Add(_btnPing);
-            rightTools.Controls.Add(_btnBackup);
-            rightTools.Controls.Add(_btnUpdates);
+            _rightTools.Controls.Add(_btnPing);
+            _rightTools.Controls.Add(_btnBackup);
+            _rightTools.Controls.Add(_btnUpdates);
 
-            _filterBar.Controls.Add(leftFilters);
-            _filterBar.Controls.Add(rightTools);
+            _filterBar.Controls.Add(_leftFilters);
+            _filterBar.Controls.Add(_rightTools);
 
             // === Row 3: Hint bar ===
             _hintBar = new Panel
@@ -429,23 +473,26 @@ namespace LiteRDP.Forms
                 OwnerDraw = true
             };
             EnableDoubleBuffering(_listView);
+            _listBoldFont = new Font(_listView.Font, FontStyle.Bold);
             _headerPainter = new DarkListHeaderPainter(_listView);
             _listView.HandleCreated += delegate
             {
                 ThemeService.ApplyNativeControlTheme(_listView.Handle, ThemeService.IsDark, "DarkMode_Explorer");
+                ApplyListViewGroupHeaderColor();
                 if (_headerPainter != null) _headerPainter.AttachToHeader();
             };
 
-            _listView.Columns.Add(Loc.T("col.name"), 145);
-            _listView.Columns.Add(Loc.T("col.group"), 82);
-            _listView.Columns.Add(Loc.T("col.address"), 135);
-            _listView.Columns.Add(Loc.T("col.login"), 98);
-            _listView.Columns.Add(Loc.T("col.vm_screen"), 102);
-            _listView.Columns.Add(Loc.T("col.window"), 102);
-            _listView.Columns.Add(Loc.T("col.resources"), 165);
-            _listView.Columns.Add(Loc.T("col.status"), 115);
-            _listView.Columns.Add(Loc.T("col.pin"), 154);
+            _listView.Columns.Add(Loc.T("col.name"), BaseColumnWidths[0]);
+            _listView.Columns.Add(Loc.T("col.group"), BaseColumnWidths[1]);
+            _listView.Columns.Add(Loc.T("col.address"), BaseColumnWidths[2]);
+            _listView.Columns.Add(Loc.T("col.login"), BaseColumnWidths[3]);
+            _listView.Columns.Add(Loc.T("col.vm_screen"), BaseColumnWidths[4]);
+            _listView.Columns.Add(Loc.T("col.window"), BaseColumnWidths[5]);
+            _listView.Columns.Add(Loc.T("col.resources"), BaseColumnWidths[6]);
+            _listView.Columns.Add(Loc.T("col.status"), BaseColumnWidths[7]);
+            _listView.Columns.Add(Loc.T("col.pin"), BaseColumnWidths[8]);
 
+            _listView.Resize += delegate { ScaleColumnsProportionally(); };
             _listView.DrawColumnHeader += OnListDrawColumnHeader;
             _listView.DrawItem += OnListDrawItem;
             _listView.DrawSubItem += OnListDrawSubItem;
@@ -582,6 +629,7 @@ namespace LiteRDP.Forms
             if (_listView.IsHandleCreated)
             {
                 ThemeService.ApplyNativeControlTheme(_listView.Handle, p.IsDark, "DarkMode_Explorer");
+                ApplyListViewGroupHeaderColor();
             }
             if (_headerPainter != null)
             {
@@ -675,8 +723,274 @@ namespace LiteRDP.Forms
             if (oldMenu != null) oldMenu.Dispose();
 
             RebuildGroupFilterItems();
+            AdjustToolbarWidths();
             RefreshProfilesView();
             UpdateStatusBar();
+            ScaleColumnsProportionally();
+        }
+
+        private int MeasureSingleLineWidth(string text, Font font)
+        {
+            return TextRenderer.MeasureText(
+                text ?? "",
+                font ?? Font,
+                new Size(int.MaxValue, 40),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        }
+
+        private void AdjustToolbarWidths()
+        {
+            if (IsDisposed || _topBar == null || _filterBar == null) return;
+
+            float dpiScale = 1.0f;
+            using (Graphics g = CreateGraphics())
+            {
+                if (g.DpiX > 0) dpiScale = Math.Max(1.0f, g.DpiX / 96f);
+            }
+
+            int cellMarginRight = (int)Math.Round(6 * dpiScale);
+            int topCellsWidth = 0;
+            foreach (ToolbarCellInfo tc in _toolbarCells)
+            {
+                int baseW = (int)Math.Round(tc.BaseWidth * dpiScale);
+                int btnW = MeasureSingleLineWidth(tc.Button.Text, tc.Button.Font) + (int)Math.Round(18 * dpiScale);
+                int capW = MeasureSingleLineWidth(tc.Caption.Text, tc.Caption.Font) + (int)Math.Round(6 * dpiScale);
+                int w = Math.Max(baseW, Math.Max(btnW, capW));
+                tc.Cell.Width = w;
+                tc.Button.Width = w;
+                tc.Caption.Width = w;
+                tc.Cell.Margin = new Padding(0, 0, cellMarginRight, 0);
+                topCellsWidth += w + cellMarginRight;
+            }
+
+            if (_themeHost != null && _langHost != null)
+            {
+                int themeBase = (int)Math.Round(104 * dpiScale);
+                int themeCapW = MeasureSingleLineWidth(_lblThemeCaption.Text, _lblThemeCaption.Font) + (int)Math.Round(10 * dpiScale);
+                int themeMaxItem = themeBase;
+                foreach (object item in _cmbTheme.Items)
+                {
+                    string itemText = item != null ? item.ToString() : "";
+                    themeMaxItem = Math.Max(themeMaxItem, MeasureSingleLineWidth(itemText, _cmbTheme.Font) + (int)Math.Round(30 * dpiScale));
+                }
+                _themeHost.Width = Math.Max(themeBase, Math.Max(themeCapW, themeMaxItem));
+
+                int langBase = (int)Math.Round(124 * dpiScale);
+                int langCapW = MeasureSingleLineWidth(_lblLangCaption.Text, _lblLangCaption.Font) + (int)Math.Round(10 * dpiScale);
+                _langHost.Width = Math.Max(langBase, langCapW);
+            }
+
+            int topRightWidth = (_themeHost != null ? _themeHost.Width : 0) + (_langHost != null ? _langHost.Width : 0);
+
+            int cmbGroupW = Math.Max(
+                (int)Math.Round(148 * dpiScale),
+                MeasureSingleLineWidth(Loc.T("main.group_all"), _cmbGroupFilter.Font) + (int)Math.Round(28 * dpiScale));
+            _cmbGroupFilter.Width = cmbGroupW;
+
+            int openGroupW = Math.Max(
+                (int)Math.Round(152 * dpiScale),
+                MeasureSingleLineWidth(_btnOpenGroup.Text, _btnOpenGroup.Font) + (int)Math.Round(18 * dpiScale));
+            _btnOpenGroup.Width = openGroupW;
+
+            int searchDefaultW = (int)Math.Round(195 * dpiScale);
+            int searchMinW = (int)Math.Round(120 * dpiScale);
+            _txtSearch.Width = searchDefaultW;
+            _txtSearch.Height = (int)Math.Round(25 * dpiScale);
+
+            int pingW = Math.Max(
+                (int)Math.Round(84 * dpiScale),
+                Math.Max(
+                    MeasureSingleLineWidth(Loc.T("main.btn_ping"), _btnPing.Font),
+                    MeasureSingleLineWidth(Loc.T("status.checking"), _btnPing.Font)) + (int)Math.Round(18 * dpiScale));
+            _btnPing.Width = pingW;
+
+            int backupW = Math.Max(
+                (int)Math.Round(92 * dpiScale),
+                MeasureSingleLineWidth(_btnBackup.Text, _btnBackup.Font) + (int)Math.Round(18 * dpiScale));
+            _btnBackup.Width = backupW;
+
+            int updatesW = Math.Max(
+                (int)Math.Round(104 * dpiScale),
+                Math.Max(
+                    MeasureSingleLineWidth(Loc.T("main.btn_updates"), _btnUpdates.Font),
+                    MeasureSingleLineWidth(Loc.T("upd.checking"), _btnUpdates.Font)) + (int)Math.Round(18 * dpiScale));
+            _btnUpdates.Width = updatesW;
+
+            int rowH = Math.Max(25, _btnOpenGroup.Height);
+            int cmbTop = Math.Max(0, (rowH - _cmbGroupFilter.Height) / 2);
+            int chkTop = Math.Max(0, (rowH - _chkGroupView.PreferredSize.Height) / 2);
+            int txtTop = Math.Max(0, (rowH - _txtSearch.Height) / 2);
+
+            int mGroup = (int)Math.Round(6 * dpiScale);
+            int mOpen = (int)Math.Round(10 * dpiScale);
+            int mChk = (int)Math.Round(12 * dpiScale);
+            int mRight = (int)Math.Round(6 * dpiScale);
+
+            _cmbGroupFilter.Margin = new Padding(0, cmbTop, mGroup, 0);
+            _btnOpenGroup.Margin = new Padding(0, 0, mOpen, 0);
+            _chkGroupView.Margin = new Padding(0, chkTop, mChk, 0);
+            _txtSearch.Margin = new Padding(0, txtTop, 0, 0);
+            _btnPing.Margin = new Padding(0, 0, mRight, 0);
+            _btnBackup.Margin = new Padding(0, 0, mRight, 0);
+            _btnUpdates.Margin = new Padding(0, 0, 0, 0);
+
+            int availTop = Math.Max(0, ClientSize.Width - _topBar.Padding.Horizontal);
+            if (topCellsWidth + topRightWidth > availTop && _toolbarCells.Count > 0)
+            {
+                int tightMargin = (int)Math.Round(3 * dpiScale);
+                topCellsWidth = 0;
+                foreach (ToolbarCellInfo tc in _toolbarCells)
+                {
+                    tc.Cell.Margin = new Padding(0, 0, tightMargin, 0);
+                    topCellsWidth += tc.Cell.Width + tightMargin;
+                }
+            }
+            int topNeeded = topCellsWidth + topRightWidth + _topBar.Padding.Horizontal + 4;
+
+            int chkW = _chkGroupView.PreferredSize.Width;
+            int filterLeftW = _cmbGroupFilter.Width + mGroup + _btnOpenGroup.Width + mOpen + chkW + mChk + _txtSearch.Width;
+            int filterRightW = _btnPing.Width + mRight + _btnBackup.Width + mRight + _btnUpdates.Width;
+            int availFilter = Math.Max(0, ClientSize.Width - _filterBar.Padding.Horizontal - 8);
+
+            if (filterLeftW + filterRightW > availFilter)
+            {
+                int excess = (filterLeftW + filterRightW) - availFilter;
+                int shrink = Math.Min(excess, Math.Max(0, _txtSearch.Width - searchMinW));
+                _txtSearch.Width -= shrink;
+                filterLeftW -= shrink;
+
+                if (filterLeftW + filterRightW > availFilter)
+                {
+                    mGroup = (int)Math.Round(3 * dpiScale);
+                    mOpen = (int)Math.Round(4 * dpiScale);
+                    mChk = (int)Math.Round(6 * dpiScale);
+                    mRight = (int)Math.Round(3 * dpiScale);
+                    _cmbGroupFilter.Margin = new Padding(0, cmbTop, mGroup, 0);
+                    _btnOpenGroup.Margin = new Padding(0, 0, mOpen, 0);
+                    _chkGroupView.Margin = new Padding(0, chkTop, mChk, 0);
+                    _btnPing.Margin = new Padding(0, 0, mRight, 0);
+                    _btnBackup.Margin = new Padding(0, 0, mRight, 0);
+                    filterLeftW = _cmbGroupFilter.Width + mGroup + _btnOpenGroup.Width + mOpen + chkW + mChk + _txtSearch.Width;
+                    filterRightW = _btnPing.Width + mRight + _btnBackup.Width + mRight + _btnUpdates.Width;
+                }
+            }
+            int filterNeeded = filterLeftW + filterRightW + _filterBar.Padding.Horizontal + 8;
+
+            int requiredClientW = Math.Max(topNeeded, filterNeeded);
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            int frameW = IsHandleCreated ? Math.Max(0, Width - ClientSize.Width) : 16;
+            int baseMinOuterW = Math.Min(wa.Width, (int)Math.Round(1100 * dpiScale));
+            int neededOuterW = Math.Min(wa.Width, Math.Max(baseMinOuterW, requiredClientW + frameW));
+
+            if (MinimumSize.Width != neededOuterW)
+            {
+                MinimumSize = new Size(neededOuterW, MinimumSize.Height);
+            }
+
+            int maxClientW = Math.Max(ClientSize.Width, wa.Width - frameW);
+            int targetClientW = Math.Min(maxClientW, requiredClientW);
+            if (targetClientW > ClientSize.Width)
+            {
+                ClientSize = new Size(targetClientW, ClientSize.Height);
+            }
+        }
+
+        private void ScaleColumnsProportionally()
+        {
+            if (_resizingColumns || IsDisposed || _listView == null || _listView.Columns.Count < 9) return;
+            if (WindowState == FormWindowState.Minimized || _listView.ClientSize.Width <= 100) return;
+
+            _resizingColumns = true;
+            try
+            {
+                int avail = _listView.ClientSize.Width - 2;
+                if (avail <= 100) return;
+
+                float dpiScale = 1.0f;
+                using (Graphics g = CreateGraphics())
+                {
+                    if (g.DpiX > 0) dpiScale = Math.Max(1.0f, g.DpiX / 96f);
+                }
+
+                int baseSum = 0;
+                for (int i = 0; i < BaseColumnWidths.Length; i++) baseSum += BaseColumnWidths[i];
+
+                int[] widths = new int[9];
+                int sum = 0;
+                for (int i = 0; i < 9; i++)
+                {
+                    int minW = (int)Math.Round(MinColumnWidths[i] * dpiScale);
+                    int scaled = (int)Math.Round((double)avail * BaseColumnWidths[i] / baseSum);
+                    widths[i] = Math.Max(minW, scaled);
+                    sum += widths[i];
+                }
+
+                int diff = avail - sum;
+                if (diff > 0)
+                {
+                    int[] flexOrder = new int[] { 0, 6, 2, 4, 5, 7, 8, 3, 1 };
+                    int idx = 0;
+                    while (diff > 0)
+                    {
+                        widths[flexOrder[idx % flexOrder.Length]]++;
+                        diff--;
+                        idx++;
+                    }
+                }
+                else if (diff < 0)
+                {
+                    int[] flexOrder = new int[] { 6, 0, 2, 4, 5, 7, 3, 8, 1 };
+                    int guard = 0;
+                    while (diff < 0 && guard < 200)
+                    {
+                        bool trimmed = false;
+                        for (int k = 0; k < flexOrder.Length && diff < 0; k++)
+                        {
+                            int col = flexOrder[k];
+                            int minW = (int)Math.Round(MinColumnWidths[col] * dpiScale);
+                            if (widths[col] > minW)
+                            {
+                                widths[col]--;
+                                diff++;
+                                trimmed = true;
+                            }
+                        }
+                        if (!trimmed) break;
+                        guard++;
+                    }
+                }
+
+                _listView.BeginUpdate();
+                try
+                {
+                    for (int i = 0; i < 9; i++)
+                    {
+                        if (_listView.Columns[i].Width != widths[i])
+                        {
+                            _listView.Columns[i].Width = widths[i];
+                        }
+                    }
+                }
+                finally
+                {
+                    _listView.EndUpdate();
+                }
+            }
+            finally
+            {
+                _resizingColumns = false;
+            }
+        }
+
+        private void ApplyListViewGroupHeaderColor()
+        {
+            if (_listView == null || !_listView.IsHandleCreated) return;
+            ThemePalette pal = ThemeService.Palette;
+            LVGROUPMETRICS gm = new LVGROUPMETRICS();
+            gm.cbSize = (uint)Marshal.SizeOf(typeof(LVGROUPMETRICS));
+            gm.mask = LVGMF_TEXTCOLOR;
+            gm.crHeader = ColorTranslator.ToWin32(pal.IsDark ? pal.OpenRowFg : pal.TileFg);
+            SendMessage(_listView.Handle, LVM_SETGROUPMETRICS, IntPtr.Zero, ref gm);
         }
 
         private void RebuildGroupFilterItems()
@@ -780,6 +1094,13 @@ namespace LiteRDP.Forms
             cell.Controls.Add(btn);
             cell.Controls.Add(lbl);
             host.Controls.Add(cell);
+            _toolbarCells.Add(new ToolbarCellInfo
+            {
+                Cell = cell,
+                Button = btn,
+                Caption = lbl,
+                BaseWidth = width
+            });
             captionLabel = lbl;
             return btn;
         }
@@ -844,7 +1165,7 @@ namespace LiteRDP.Forms
                 {
                     statusText = "● " + Loc.T("status.open");
                     statusColor = pal.OpenRowFg;
-                    statusFont = new Font(_listView.Font, FontStyle.Bold);
+                    statusFont = _listBoldFont ?? _listView.Font;
                 }
                 else
                 {
@@ -855,7 +1176,7 @@ namespace LiteRDP.Forms
                         {
                             statusText = "● " + Loc.Tf("status.online_ms", probe.LatencyMs);
                             statusColor = pal.OnlineFg;
-                            statusFont = new Font(_listView.Font, FontStyle.Bold);
+                            statusFont = _listBoldFont ?? _listView.Font;
                         }
                         else
                         {
@@ -885,7 +1206,7 @@ namespace LiteRDP.Forms
                 row.ForeColor = isOpen ? pal.OpenRowFg : pal.ListFg;
                 if (isOpen)
                 {
-                    row.Font = new Font(_listView.Font, FontStyle.Bold);
+                    row.Font = _listBoldFont ?? _listView.Font;
                 }
 
                 AddSub(row, p.Group ?? "", pal.ListBg, pal.ListFg, row.Font);
@@ -920,6 +1241,7 @@ namespace LiteRDP.Forms
             }
 
             _listView.EndUpdate();
+            ApplyListViewGroupHeaderColor();
             UpdateButtonsState();
             UpdateStatusBar();
         }
@@ -1237,9 +1559,12 @@ namespace LiteRDP.Forms
         public void RunReachabilityScan()
         {
             if (IsDisposed || _isProbing) return;
+            int gen = ++_reachabilityGen;
             _isProbing = true;
             _btnPing.Enabled = false;
             _btnPing.Text = Loc.T("status.checking");
+            _reachability.Clear();
+            RefreshProfilesView();
 
             ReachabilityService.ProbeAllAsync(
                 _config.Profiles,
@@ -1251,9 +1576,9 @@ namespace LiteRDP.Forms
                     {
                         BeginInvoke(new Action(delegate
                         {
-                            if (IsDisposed) return;
+                            if (IsDisposed || gen != _reachabilityGen) return;
                             _reachability[id] = res;
-                            RefreshProfilesView();
+                            UpdateProfileRowReachability(id, res);
                         }));
                     }
                     catch
@@ -1267,7 +1592,7 @@ namespace LiteRDP.Forms
                     {
                         BeginInvoke(new Action(delegate
                         {
-                            if (IsDisposed) return;
+                            if (IsDisposed || gen != _reachabilityGen) return;
                             _isProbing = false;
                             _btnPing.Enabled = true;
                             _btnPing.Text = Loc.T("main.btn_ping");
@@ -1278,6 +1603,68 @@ namespace LiteRDP.Forms
                     {
                     }
                 });
+        }
+
+        private void UpdateProfileRowReachability(string profileId, ReachabilityResult res)
+        {
+            if (IsDisposed || _listView == null || string.IsNullOrEmpty(profileId)) return;
+            ThemePalette pal = ThemeService.Palette;
+
+            foreach (ListViewItem row in _listView.Items)
+            {
+                VmProfile p = row.Tag as VmProfile;
+                if (p == null || !string.Equals(p.Id, profileId, StringComparison.OrdinalIgnoreCase)) continue;
+                if (row.SubItems.Count <= 7) continue;
+
+                bool isOpen = _context.IsProfileOpen(p.Id) || (_demoOpenIds != null && _demoOpenIds.Contains(p.Id));
+                string statusText;
+                Color statusColor;
+                Font statusFont = _listView.Font;
+
+                if (isOpen)
+                {
+                    statusText = "● " + Loc.T("status.open");
+                    statusColor = pal.OpenRowFg;
+                    statusFont = _listBoldFont ?? _listView.Font;
+                }
+                else if (res != null && res.Checked)
+                {
+                    if (res.IsOnline)
+                    {
+                        statusText = "● " + Loc.Tf("status.online_ms", res.LatencyMs);
+                        statusColor = pal.OnlineFg;
+                        statusFont = _listBoldFont ?? _listView.Font;
+                    }
+                    else
+                    {
+                        statusText = "○ " + Loc.T("status.offline");
+                        statusColor = pal.OfflineFg;
+                    }
+                }
+                else if (_isProbing && !string.IsNullOrWhiteSpace(p.Host))
+                {
+                    statusText = "…";
+                    statusColor = pal.TextMuted;
+                }
+                else
+                {
+                    statusText = "○ " + Loc.T("status.offline");
+                    statusColor = pal.OfflineFg;
+                }
+
+                ListViewItem.ListViewSubItem sub = row.SubItems[7];
+                sub.Text = statusText;
+                sub.ForeColor = statusColor;
+                sub.Font = statusFont;
+                if (!sub.Bounds.IsEmpty)
+                {
+                    _listView.Invalidate(sub.Bounds);
+                }
+                else if (!row.Bounds.IsEmpty)
+                {
+                    _listView.Invalidate(row.Bounds);
+                }
+            }
         }
 
         private void OpenCurrentGroup()
@@ -1315,6 +1702,23 @@ namespace LiteRDP.Forms
             menu.Items.Add(Loc.T("bak.export"), null, delegate { ExportEncryptedBackupUi(); });
             menu.Items.Add(Loc.T("bak.import"), null, delegate { ImportEncryptedBackupUi(); });
             ThemeService.ApplyToContextMenu(menu);
+            menu.Closed += delegate
+            {
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke(new Action(delegate { menu.Dispose(); }));
+                    }
+                    else
+                    {
+                        menu.Dispose();
+                    }
+                }
+                catch
+                {
+                }
+            };
             menu.Show(_btnBackup, new Point(0, _btnBackup.Height));
         }
 
@@ -1433,7 +1837,7 @@ namespace LiteRDP.Forms
                                 "LiteRDP",
                                 MessageBoxButtons.YesNo,
                                 MessageBoxIcon.Information);
-                            if (ans == DialogResult.Yes && !string.IsNullOrEmpty(result.ReleaseUrl))
+                            if (ans == DialogResult.Yes && UpdateService.IsSafeReleaseUrl(result.ReleaseUrl))
                             {
                                 try { Process.Start(result.ReleaseUrl); } catch { }
                             }
@@ -1725,6 +2129,11 @@ namespace LiteRDP.Forms
                     _pinBtnFont.Dispose();
                     _pinBtnFont = null;
                 }
+                if (_listBoldFont != null)
+                {
+                    _listBoldFont.Dispose();
+                    _listBoldFont = null;
+                }
             }
             base.Dispose(disposing);
         }
@@ -1740,5 +2149,8 @@ namespace LiteRDP.Forms
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, string lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref LVGROUPMETRICS lParam);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using LiteRDP.Controls;
@@ -157,6 +158,49 @@ namespace LiteRDP.Services
         };
 
         private static string _currentMode = "System";
+        private static bool _lastEffectiveDark;
+        private static readonly ConditionalWeakTable<Control, object> _tabHandleSubscribed =
+            new ConditionalWeakTable<Control, object>();
+
+        static ThemeService()
+        {
+            _lastEffectiveDark = IsDark;
+            try
+            {
+                SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            }
+            catch
+            {
+            }
+        }
+
+        private static void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+        {
+            if (!string.Equals(_currentMode, "System", StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+            if (e.Category != UserPreferenceCategory.General
+                && e.Category != UserPreferenceCategory.Color
+                && e.Category != UserPreferenceCategory.VisualStyle)
+            {
+                return;
+            }
+
+            bool nowDark = IsWindowsDarkMode();
+            if (nowDark == _lastEffectiveDark)
+            {
+                return;
+            }
+
+            _lastEffectiveDark = nowDark;
+            SyncPreferredAppMode();
+            EventHandler handler = ThemeChanged;
+            if (handler != null)
+            {
+                handler(null, EventArgs.Empty);
+            }
+        }
 
         public static event EventHandler ThemeChanged;
 
@@ -192,6 +236,7 @@ namespace LiteRDP.Services
             string normalized = NormalizeMode(mode);
             bool changed = !string.Equals(_currentMode, normalized, StringComparison.OrdinalIgnoreCase);
             _currentMode = normalized;
+            _lastEffectiveDark = IsDark;
             SyncPreferredAppMode();
             if (!changed)
             {
@@ -342,11 +387,16 @@ namespace LiteRDP.Services
                     }
                     else
                     {
-                        TabPage capturedTp = tp;
-                        capturedTp.HandleCreated += delegate
+                        object dummy;
+                        if (!_tabHandleSubscribed.TryGetValue(tp, out dummy))
                         {
-                            ApplyNativeControlTheme(capturedTp.Handle, IsDark, "DarkMode_Explorer");
-                        };
+                            _tabHandleSubscribed.Add(tp, new object());
+                            TabPage capturedTp = tp;
+                            capturedTp.HandleCreated += delegate
+                            {
+                                ApplyNativeControlTheme(capturedTp.Handle, IsDark, "DarkMode_Explorer");
+                            };
+                        }
                     }
                     ApplyToChildren(tp.Controls, p);
                     continue;
@@ -406,12 +456,19 @@ namespace LiteRDP.Services
                     continue;
                 }
 
+                ThemedCheckedListBox tclb = ctrl as ThemedCheckedListBox;
+                if (tclb != null)
+                {
+                    tclb.RefreshTheme();
+                    continue;
+                }
+
                 CheckedListBox clb = ctrl as CheckedListBox;
                 if (clb != null)
                 {
                     clb.BorderStyle = BorderStyle.FixedSingle;
-                    clb.BackColor = p.InputBg;
-                    clb.ForeColor = p.InputFg;
+                    clb.BackColor = clb.Enabled ? p.InputBg : p.DisabledBg;
+                    clb.ForeColor = clb.Enabled ? p.InputFg : p.DisabledFg;
                     DarkBorderHelper.Attach(clb);
                     if (clb.IsHandleCreated) ApplyNativeControlTheme(clb.Handle, p.IsDark, "DarkMode_Explorer");
                     continue;
@@ -445,7 +502,8 @@ namespace LiteRDP.Services
                 CheckBox chk = ctrl as CheckBox;
                 if (chk != null)
                 {
-                    chk.ForeColor = p.TextPrimary;
+                    chk.ForeColor = chk.Enabled ? p.TextPrimary : p.DisabledFg;
+                    chk.Invalidate();
                     continue;
                 }
 

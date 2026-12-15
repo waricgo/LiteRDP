@@ -202,6 +202,15 @@ namespace LiteRDP.Controls
             }
         }
 
+        public bool HasActiveConnection
+        {
+            get
+            {
+                IMsRdpClient8 client = Client;
+                return client != null && client.Connected != 0;
+            }
+        }
+
         protected override void CreateSink()
         {
             try
@@ -279,7 +288,7 @@ namespace LiteRDP.Controls
             IMsRdpClient8 client = Client;
             if (client == null)
             {
-                throw new InvalidOperationException("Не удалось инициализировать ActiveX-компонент mstscax.dll.");
+                throw new InvalidOperationException(Loc.T("rdp.err_activex"));
             }
 
             string host;
@@ -887,8 +896,10 @@ namespace LiteRDP.Controls
                                     if (di.IsReady)
                                     {
                                         double gb = di.TotalSize / (1024.0 * 1024.0 * 1024.0);
-                                        string label = string.IsNullOrWhiteSpace(di.VolumeLabel) ? (removable ? "USB-накопитель" : "Локальный диск") : di.VolumeLabel;
-                                        desc = string.Format("{0}\\  [{1}, {2:N0} ГБ{3}]", letter, label, gb, removable ? ", USB" : "");
+                                        string label = string.IsNullOrWhiteSpace(di.VolumeLabel)
+                                            ? (removable ? Loc.T("drv.usb_drive") : Loc.T("drv.local_disk"))
+                                            : di.VolumeLabel;
+                                        desc = Loc.Tf(removable ? "drv.fmt_usb_gb" : "drv.fmt_gb", letter, label, gb);
                                     }
                                     else
                                     {

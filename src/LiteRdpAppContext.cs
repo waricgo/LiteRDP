@@ -22,8 +22,10 @@ namespace LiteRDP
 
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
+        private Font _trayMenuBoldFont;
         private MainForm _mainForm;
         private bool _exitingAll;
+        private bool _exited;
         private bool _trayHintShown;
 
         public StorageService Storage
@@ -165,11 +167,23 @@ namespace LiteRDP
         private void RebuildTrayMenu()
         {
             if (_trayMenu == null) return;
-            _trayMenu.Items.Clear();
+            while (_trayMenu.Items.Count > 0)
+            {
+                ToolStripItem oldItem = _trayMenu.Items[0];
+                _trayMenu.Items.RemoveAt(0);
+                oldItem.Dispose();
+            }
+
+            if (_trayMenuBoldFont != null)
+            {
+                _trayMenuBoldFont.Dispose();
+                _trayMenuBoldFont = null;
+            }
+            _trayMenuBoldFont = new Font(_trayMenu.Font, FontStyle.Bold);
 
             bool managerVisible = (_mainForm != null && !_mainForm.IsDisposed && _mainForm.Visible);
             ToolStripMenuItem openMgr = new ToolStripMenuItem(managerVisible ? Loc.T("tray.show_list") : Loc.T("tray.open_list"));
-            openMgr.Font = new Font(_trayMenu.Font, FontStyle.Bold);
+            openMgr.Font = _trayMenuBoldFont;
             openMgr.Click += delegate { ShowMainForm(); };
             _trayMenu.Items.Add(openMgr);
 
@@ -398,6 +412,7 @@ namespace LiteRDP
 
         private void CheckIfShouldExit()
         {
+            if (_exitingAll) return;
             bool mainAliveAndVisible = (_mainForm != null && !_mainForm.IsDisposed && _mainForm.Visible);
             if (_openSessions.Count == 0 && !mainAliveAndVisible)
             {
@@ -406,6 +421,15 @@ namespace LiteRDP
         }
 
         private void CleanupAndExit()
+        {
+            if (_exited) return;
+            _exited = true;
+
+            DisposeTrayResources();
+            ExitThread();
+        }
+
+        private void DisposeTrayResources()
         {
             if (_trayIcon != null)
             {
@@ -418,7 +442,20 @@ namespace LiteRDP
                 _trayMenu.Dispose();
                 _trayMenu = null;
             }
-            ExitThread();
+            if (_trayMenuBoldFont != null)
+            {
+                _trayMenuBoldFont.Dispose();
+                _trayMenuBoldFont = null;
+            }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                DisposeTrayResources();
+            }
+            base.Dispose(disposing);
         }
     }
 }

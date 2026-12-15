@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using LiteRDP.Services;
@@ -34,7 +35,13 @@ namespace LiteRDP.Controls
         public ThemedComboBox()
         {
             FlatStyle = FlatStyle.Flat;
-            ItemHeight = 19;
+            ItemHeight = Math.Max(17, Font.Height + 3);
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            ItemHeight = Math.Max(17, Font.Height + 3);
         }
 
         protected override void Dispose(bool disposing)
@@ -341,13 +348,13 @@ namespace LiteRDP.Controls
     }
 
     /// <summary>
-    /// Кнопка с читаемым отображением отключённого состояния (!Enabled) в тёмной теме.
+    /// Кнопка с читаемым отображением отключённого состояния (!Enabled) в светлой и тёмной темах.
     /// </summary>
     public sealed class ThemedButton : Button
     {
         protected override void OnPaint(PaintEventArgs pevent)
         {
-            if (!Enabled && ThemeService.IsDark)
+            if (!Enabled)
             {
                 ThemePalette p = ThemeService.Palette;
                 Graphics g = pevent.Graphics;
@@ -389,11 +396,17 @@ namespace LiteRDP.Controls
             RefreshTheme();
         }
 
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            RefreshTheme();
+        }
+
         public void RefreshTheme()
         {
             ThemePalette p = ThemeService.Palette;
-            BackColor = p.InputBg;
-            ForeColor = p.InputFg;
+            BackColor = Enabled ? p.InputBg : p.DisabledBg;
+            ForeColor = Enabled ? p.InputFg : p.DisabledFg;
             if (IsHandleCreated)
             {
                 ThemeService.ApplyNativeControlTheme(Handle, p.IsDark, "DarkMode_Explorer");
@@ -409,8 +422,8 @@ namespace LiteRDP.Controls
             }
             if (Controls.Count > 1)
             {
-                Controls[1].BackColor = p.InputBg;
-                Controls[1].ForeColor = p.InputFg;
+                Controls[1].BackColor = Enabled ? p.InputBg : p.DisabledBg;
+                Controls[1].ForeColor = Enabled ? p.InputFg : p.DisabledFg;
             }
             Invalidate(true);
         }
@@ -468,31 +481,38 @@ namespace LiteRDP.Controls
                     using (Graphics g = Graphics.FromHwnd(Handle))
                     {
                         int mid = h / 2;
-                        using (SolidBrush bgBr = new SolidBrush(p.ButtonBg))
-                        using (Pen borderPen = new Pen(p.ButtonBorder, 1f))
-                        using (SolidBrush triBr = new SolidBrush(p.TextMuted))
+                        bool enabled = _ctrl.Enabled;
+                        Color bgColor = enabled ? p.ButtonBg : p.DisabledBg;
+                        Color borderColor = enabled ? p.ButtonBorder : p.DisabledBorder;
+                        Color triColor = enabled ? p.TextMuted : p.DisabledFg;
+
+                        using (SolidBrush bgBr = new SolidBrush(bgColor))
+                        using (Pen borderPen = new Pen(borderColor, 1f))
+                        using (SolidBrush triBr = new SolidBrush(triColor))
                         {
                             g.FillRectangle(bgBr, 0, 0, w, h);
-                            g.DrawLine(borderPen, 0, 0, 0, h);
-                            g.DrawLine(borderPen, 0, mid, w, mid);
+                            g.DrawLine(borderPen, 0, 0, 0, h - 1);
+                            g.DrawLine(borderPen, 0, mid, w - 1, mid);
 
                             int cx = w / 2;
                             int cyUp = Math.Max(3, mid / 2);
                             int cyDn = Math.Min(h - 3, mid + (h - mid) / 2);
+                            int triHalfW = Math.Max(3, Math.Min(5, w / 5));
+                            int triHalfH = Math.Max(2, triHalfW - 1);
 
                             SmoothingMode prev = g.SmoothingMode;
                             g.SmoothingMode = SmoothingMode.AntiAlias;
                             g.FillPolygon(triBr, new Point[]
                             {
-                                new Point(cx, cyUp - 2),
-                                new Point(cx - 3, cyUp + 2),
-                                new Point(cx + 3, cyUp + 2)
+                                new Point(cx, cyUp - triHalfH),
+                                new Point(cx - triHalfW, cyUp + triHalfH),
+                                new Point(cx + triHalfW, cyUp + triHalfH)
                             });
                             g.FillPolygon(triBr, new Point[]
                             {
-                                new Point(cx - 3, cyDn - 2),
-                                new Point(cx + 3, cyDn - 2),
-                                new Point(cx, cyDn + 2)
+                                new Point(cx - triHalfW, cyDn - triHalfH),
+                                new Point(cx + triHalfW, cyDn - triHalfH),
+                                new Point(cx, cyDn + triHalfH)
                             });
                             g.SmoothingMode = prev;
                         }
@@ -517,6 +537,9 @@ namespace LiteRDP.Controls
         [DllImport("user32.dll")]
         private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
+        private static readonly ConditionalWeakTable<Control, DarkBorderHelper> _attached =
+            new ConditionalWeakTable<Control, DarkBorderHelper>();
+
         private readonly Control _ctrl;
 
         private DarkBorderHelper(Control ctrl)
@@ -533,16 +556,13 @@ namespace LiteRDP.Controls
 
         public static void Attach(Control ctrl)
         {
-            if (ctrl == null) return;
-            if (ctrl.Tag == null)
+            if (ctrl == null || ctrl.IsDisposed) return;
+            DarkBorderHelper existing;
+            if (_attached.TryGetValue(ctrl, out existing))
             {
-                ctrl.Tag = new DarkBorderHelper(ctrl);
+                return;
             }
-            else if (!(ctrl.Tag is DarkBorderHelper))
-            {
-                // Сохраняем существующий строковый Tag (например, theme:muted), но всё равно прикрепляем хелпер.
-                new DarkBorderHelper(ctrl);
-            }
+            _attached.Add(ctrl, new DarkBorderHelper(ctrl));
         }
 
         private void OnHandleCreated(object sender, EventArgs e)
@@ -560,6 +580,7 @@ namespace LiteRDP.Controls
 
         private void OnDisposed(object sender, EventArgs e)
         {
+            _attached.Remove(_ctrl);
             _ctrl.HandleCreated -= OnHandleCreated;
             _ctrl.HandleDestroyed -= OnHandleDestroyed;
             _ctrl.Disposed -= OnDisposed;
@@ -579,7 +600,8 @@ namespace LiteRDP.Controls
                         using (Graphics g = Graphics.FromHdc(hdc))
                         {
                             ThemePalette p = ThemeService.Palette;
-                            using (Pen pen = new Pen(p.ButtonBorder, 1f))
+                            Color border = _ctrl.Enabled ? p.ButtonBorder : p.DisabledBorder;
+                            using (Pen pen = new Pen(border, 1f))
                             {
                                 g.DrawRectangle(pen, 0, 0, Math.Max(0, _ctrl.Width - 1), Math.Max(0, _ctrl.Height - 1));
                             }
@@ -708,52 +730,351 @@ namespace LiteRDP.Controls
     }
 
     /// <summary>
-    /// CheckBox с читаемой тёмной отрисовкой в неактивном (disabled) состоянии.
+    /// CheckBox с полноценной отрисовкой в светлой и тёмной темах для всех состояний и масштабированием DPI.
     /// </summary>
     public sealed class ThemedCheckBox : CheckBox
     {
+        private bool _hovered;
+
+        public ThemedCheckBox()
+        {
+            SetStyle(
+                ControlStyles.UserPaint
+                | ControlStyles.AllPaintingInWmPaint
+                | ControlStyles.OptimizedDoubleBuffer
+                | ControlStyles.ResizeRedraw,
+                true);
+        }
+
+        private int GetBoxSize()
+        {
+            return Math.Max(13, (int)Math.Round(Font.Height * 0.82));
+        }
+
+        private int GetBoxGap()
+        {
+            int boxSize = GetBoxSize();
+            return Math.Max(5, (int)Math.Round(boxSize * 0.4));
+        }
+
+        public override Size GetPreferredSize(Size proposedSize)
+        {
+            int boxSize = GetBoxSize();
+            int gap = GetBoxGap();
+            int textLeft = boxSize + gap;
+            string text = Text ?? "";
+            TextFormatFlags measureFlags = TextFormatFlags.SingleLine;
+            if (!UseMnemonic) measureFlags |= TextFormatFlags.NoPrefix;
+            Size textSize = string.IsNullOrEmpty(text)
+                ? new Size(0, Font.Height)
+                : TextRenderer.MeasureText(text, Font, new Size(int.MaxValue, int.MaxValue), measureFlags);
+            return new Size(textLeft + textSize.Width + 2, Math.Max(boxSize + 2, textSize.Height + 2));
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnGotFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnGotFocus(e);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            Invalidate();
+            base.OnLostFocus(e);
+        }
+
+        protected override void OnCheckedChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnCheckedChanged(e);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Invalidate();
+        }
+
         protected override void OnPaint(PaintEventArgs pevent)
         {
-            if (Enabled || !ThemeService.IsDark)
-            {
-                base.OnPaint(pevent);
-                return;
-            }
-
             ThemePalette p = ThemeService.Palette;
-            Color bg = Parent != null ? Parent.BackColor : p.WindowBg;
-            using (SolidBrush bgBr = new SolidBrush(bg))
+            Graphics g = pevent.Graphics;
+
+            Color parentBg = (Parent != null && Parent.BackColor.A == 255) ? Parent.BackColor : p.WindowBg;
+            using (SolidBrush bgBr = new SolidBrush(parentBg))
             {
-                pevent.Graphics.FillRectangle(bgBr, ClientRectangle);
+                g.FillRectangle(bgBr, ClientRectangle);
             }
 
-            int boxSize = 13;
+            int boxSize = GetBoxSize();
+            int gap = GetBoxGap();
             int boxY = Math.Max(0, (Height - boxSize) / 2);
             Rectangle boxRect = new Rectangle(0, boxY, boxSize, boxSize);
-            using (SolidBrush boxBg = new SolidBrush(p.DisabledBg))
-            using (Pen boxBorder = new Pen(p.DisabledBorder))
+
+            Color boxBg;
+            Color boxBorder;
+            Color checkColor;
+            Color textColor;
+
+            if (!Enabled)
             {
-                pevent.Graphics.FillRectangle(boxBg, boxRect);
-                pevent.Graphics.DrawRectangle(boxBorder, boxRect.X, boxRect.Y, boxSize - 1, boxSize - 1);
+                boxBg = p.DisabledBg;
+                boxBorder = p.DisabledBorder;
+                checkColor = p.DisabledFg;
+                textColor = p.DisabledFg;
+            }
+            else if (Checked)
+            {
+                boxBg = p.PrimaryBg;
+                boxBorder = _hovered ? (p.IsDark ? Color.FromArgb(120, 185, 255) : Color.FromArgb(15, 90, 175)) : p.PrimaryBg;
+                checkColor = p.PrimaryFg;
+                textColor = p.TextPrimary;
+            }
+            else
+            {
+                boxBg = p.InputBg;
+                boxBorder = _hovered ? p.PrimaryBg : p.ButtonBorder;
+                checkColor = p.PrimaryFg;
+                textColor = p.TextPrimary;
+            }
+
+            using (SolidBrush boxBr = new SolidBrush(boxBg))
+            using (Pen borderPen = new Pen(boxBorder, 1f))
+            {
+                g.FillRectangle(boxBr, boxRect);
+                g.DrawRectangle(borderPen, boxRect.X, boxRect.Y, boxSize - 1, boxSize - 1);
             }
 
             if (Checked)
             {
-                using (Pen checkPen = new Pen(p.DisabledFg, 1.8f))
+                SmoothingMode prev = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                float penWidth = Math.Max(1.6f, boxSize * 0.14f);
+                using (Pen checkPen = new Pen(checkColor, penWidth))
                 {
-                    pevent.Graphics.DrawLines(checkPen, new Point[]
-                    {
-                        new Point(boxRect.Left + 3, boxRect.Top + 6),
-                        new Point(boxRect.Left + 5, boxRect.Top + 9),
-                        new Point(boxRect.Left + 10, boxRect.Top + 4)
-                    });
+                    checkPen.StartCap = LineCap.Round;
+                    checkPen.EndCap = LineCap.Round;
+                    checkPen.LineJoin = LineJoin.Round;
+                    PointF p1 = new PointF(boxRect.Left + boxSize * 0.22f, boxRect.Top + boxSize * 0.52f);
+                    PointF p2 = new PointF(boxRect.Left + boxSize * 0.42f, boxRect.Top + boxSize * 0.72f);
+                    PointF p3 = new PointF(boxRect.Left + boxSize * 0.78f, boxRect.Top + boxSize * 0.30f);
+                    g.DrawLines(checkPen, new PointF[] { p1, p2, p3 });
                 }
+                g.SmoothingMode = prev;
             }
 
-            Rectangle textRect = new Rectangle(18, 0, Math.Max(0, Width - 18), Height);
-            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter;
+            int textX = boxSize + gap;
+            Rectangle textRect = new Rectangle(textX, 0, Math.Max(0, Width - textX), Height);
+            TextFormatFlags flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
             if (!UseMnemonic) flags |= TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(pevent.Graphics, Text, Font, textRect, p.DisabledFg, flags);
+            if (!AutoSize) flags |= TextFormatFlags.EndEllipsis;
+            TextRenderer.DrawText(g, Text, Font, textRect, textColor, flags);
+
+            if (Focused && ShowFocusCues && textRect.Width > 2 && textRect.Height > 2)
+            {
+                Rectangle focusRect = new Rectangle(
+                    textRect.X,
+                    Math.Max(0, boxY - 1),
+                    Math.Max(1, textRect.Width - 1),
+                    Math.Min(Height - 1, boxSize + 2));
+                ControlPaint.DrawFocusRectangle(g, focusRect, textColor, parentBg);
+            }
+        }
+    }
+
+    /// <summary>
+    /// CheckedListBox с полноценной отрисовкой в светлой и тёмной темах (включая disabled) и DPI-высотой строк.
+    /// </summary>
+    public sealed class ThemedCheckedListBox : CheckedListBox
+    {
+        private const int LB_SETITEMHEIGHT = 0x01A0;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+        private int _itemHeight = 18;
+
+        public ThemedCheckedListBox()
+        {
+            BorderStyle = BorderStyle.FixedSingle;
+            IntegralHeight = false;
+            CheckOnClick = true;
+            DarkBorderHelper.Attach(this);
+            _itemHeight = Math.Max(18, Font.Height + 4);
+        }
+
+        public override int ItemHeight
+        {
+            get { return _itemHeight > 0 ? _itemHeight : 18; }
+            set
+            {
+                int clamped = Math.Max(14, value);
+                bool changed = (_itemHeight != clamped);
+                _itemHeight = clamped;
+                if (IsHandleCreated)
+                {
+                    SendMessage(Handle, LB_SETITEMHEIGHT, IntPtr.Zero, (IntPtr)_itemHeight);
+                    if (changed) Refresh();
+                    else Invalidate();
+                }
+                else if (changed)
+                {
+                    Invalidate();
+                }
+            }
+        }
+
+        public void RefreshTheme()
+        {
+            ThemePalette p = ThemeService.Palette;
+            BackColor = Enabled ? p.InputBg : p.DisabledBg;
+            ForeColor = Enabled ? p.InputFg : p.DisabledFg;
+            ItemHeight = Math.Max(18, Font.Height + 4);
+            if (IsHandleCreated)
+            {
+                ThemeService.ApplyNativeControlTheme(Handle, p.IsDark, "DarkMode_Explorer");
+            }
+            Invalidate(true);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            SendMessage(Handle, LB_SETITEMHEIGHT, IntPtr.Zero, (IntPtr)_itemHeight);
+            RefreshTheme();
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            RefreshTheme();
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            RefreshTheme();
+        }
+
+        protected override void OnDrawItem(DrawItemEventArgs e)
+        {
+            ThemePalette p = ThemeService.Palette;
+            if (e.Index < 0 || e.Index >= Items.Count)
+            {
+                Color emptyBg = Enabled ? p.InputBg : p.DisabledBg;
+                using (SolidBrush br = new SolidBrush(emptyBg))
+                {
+                    e.Graphics.FillRectangle(br, e.Bounds);
+                }
+                return;
+            }
+
+            bool isChecked = GetItemChecked(e.Index);
+            bool isSelected = Enabled && ((e.State & DrawItemState.Selected) == DrawItemState.Selected);
+            bool hasFocus = Enabled && ((e.State & DrawItemState.Focus) == DrawItemState.Focus) && ShowFocusCues;
+
+            Color rowBg = !Enabled
+                ? p.DisabledBg
+                : (isSelected ? p.PrimaryBg : p.InputBg);
+            Color textColor = !Enabled
+                ? p.DisabledFg
+                : (isSelected ? p.PrimaryFg : p.InputFg);
+
+            using (SolidBrush bgBr = new SolidBrush(rowBg))
+            {
+                e.Graphics.FillRectangle(bgBr, e.Bounds);
+            }
+
+            Font itemFont = e.Font ?? Font;
+            int boxSize = Math.Max(12, (int)Math.Round(itemFont.Height * 0.78));
+            boxSize = Math.Min(boxSize, Math.Max(12, e.Bounds.Height - 4));
+            int boxX = e.Bounds.Left + 4;
+            int boxY = e.Bounds.Top + Math.Max(0, (e.Bounds.Height - boxSize) / 2);
+            Rectangle boxRect = new Rectangle(boxX, boxY, boxSize, boxSize);
+
+            Color boxBg;
+            Color boxBorder;
+            Color checkColor;
+            if (!Enabled)
+            {
+                boxBg = p.DisabledBg;
+                boxBorder = p.DisabledBorder;
+                checkColor = p.DisabledFg;
+            }
+            else if (isChecked)
+            {
+                boxBg = isSelected ? p.PrimaryFg : p.PrimaryBg;
+                boxBorder = isSelected ? p.PrimaryFg : p.PrimaryBg;
+                checkColor = isSelected ? p.PrimaryBg : p.PrimaryFg;
+            }
+            else
+            {
+                boxBg = p.InputBg;
+                boxBorder = isSelected ? p.PrimaryFg : p.ButtonBorder;
+                checkColor = p.PrimaryFg;
+            }
+
+            using (SolidBrush boxBr = new SolidBrush(boxBg))
+            using (Pen borderPen = new Pen(boxBorder, 1f))
+            {
+                e.Graphics.FillRectangle(boxBr, boxRect);
+                e.Graphics.DrawRectangle(borderPen, boxRect.X, boxRect.Y, boxSize - 1, boxSize - 1);
+            }
+
+            if (isChecked)
+            {
+                SmoothingMode prev = e.Graphics.SmoothingMode;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                float penWidth = Math.Max(1.5f, boxSize * 0.14f);
+                using (Pen checkPen = new Pen(checkColor, penWidth))
+                {
+                    checkPen.StartCap = LineCap.Round;
+                    checkPen.EndCap = LineCap.Round;
+                    checkPen.LineJoin = LineJoin.Round;
+                    PointF p1 = new PointF(boxRect.Left + boxSize * 0.22f, boxRect.Top + boxSize * 0.52f);
+                    PointF p2 = new PointF(boxRect.Left + boxSize * 0.42f, boxRect.Top + boxSize * 0.72f);
+                    PointF p3 = new PointF(boxRect.Left + boxSize * 0.78f, boxRect.Top + boxSize * 0.30f);
+                    e.Graphics.DrawLines(checkPen, new PointF[] { p1, p2, p3 });
+                }
+                e.Graphics.SmoothingMode = prev;
+            }
+
+            string text = GetItemText(Items[e.Index]);
+            int gap = Math.Max(5, (int)Math.Round(boxSize * 0.4));
+            int textX = boxRect.Right + gap;
+            Rectangle textRect = new Rectangle(textX, e.Bounds.Top, Math.Max(0, e.Bounds.Right - textX - 2), e.Bounds.Height);
+            TextRenderer.DrawText(
+                e.Graphics,
+                text,
+                itemFont,
+                textRect,
+                textColor,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+            if (hasFocus)
+            {
+                ControlPaint.DrawFocusRectangle(e.Graphics, e.Bounds, textColor, rowBg);
+            }
         }
     }
 }

@@ -294,7 +294,7 @@ namespace LiteRDP.Services
                 VmProfile profile = serializer.ReadObject(ms) as VmProfile;
                 if (profile == null)
                 {
-                    throw new InvalidDataException("Файл не содержит корректный профиль LiteRDP.");
+                    throw new InvalidDataException(Loc.T("err.invalid_lrdp"));
                 }
                 profile.Normalize();
                 return profile;
@@ -478,7 +478,7 @@ namespace LiteRDP.Services
         {
             if (string.IsNullOrWhiteSpace(filePath)) throw new ArgumentNullException("filePath");
             if (config == null) throw new ArgumentNullException("config");
-            if (string.IsNullOrEmpty(masterPassword)) throw new ArgumentException("Master password is required.");
+            if (string.IsNullOrEmpty(masterPassword)) throw new ArgumentException(Loc.T("bak.err_empty"));
 
             BackupPayload payload = new BackupPayload
             {
@@ -555,13 +555,31 @@ namespace LiteRDP.Services
                 Directory.CreateDirectory(dir);
             }
 
-            DataContractJsonSerializer envSer = new DataContractJsonSerializer(typeof(EncryptedBackupEnvelope));
-            using (MemoryStream ms = new MemoryStream())
-            using (XmlDictionaryWriter writer = JsonReaderWriterFactory.CreateJsonWriter(ms, Encoding.UTF8, true, true, "  "))
+            string tmpPath = filePath + ".tmp";
+            try
             {
-                envSer.WriteObject(writer, env);
-                writer.Flush();
-                File.WriteAllBytes(filePath, ms.ToArray());
+                DataContractJsonSerializer envSer = new DataContractJsonSerializer(typeof(EncryptedBackupEnvelope));
+                using (MemoryStream ms = new MemoryStream())
+                using (XmlDictionaryWriter writer = JsonReaderWriterFactory.CreateJsonWriter(ms, Encoding.UTF8, true, true, "  "))
+                {
+                    envSer.WriteObject(writer, env);
+                    writer.Flush();
+                    File.WriteAllBytes(tmpPath, ms.ToArray());
+                }
+
+                if (File.Exists(filePath))
+                {
+                    File.Replace(tmpPath, filePath, null);
+                }
+                else
+                {
+                    File.Move(tmpPath, filePath);
+                }
+            }
+            catch
+            {
+                try { if (File.Exists(tmpPath)) File.Delete(tmpPath); } catch { }
+                throw;
             }
         }
 
@@ -573,7 +591,7 @@ namespace LiteRDP.Services
         {
             if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
             {
-                throw new FileNotFoundException("Backup file not found.", filePath);
+                throw new FileNotFoundException(Loc.T("bak.err_not_found"), filePath);
             }
             if (string.IsNullOrEmpty(masterPassword))
             {
@@ -582,10 +600,17 @@ namespace LiteRDP.Services
 
             byte[] raw = File.ReadAllBytes(filePath);
             EncryptedBackupEnvelope env;
-            DataContractJsonSerializer envSer = new DataContractJsonSerializer(typeof(EncryptedBackupEnvelope));
-            using (MemoryStream ms = new MemoryStream(raw))
+            try
             {
-                env = envSer.ReadObject(ms) as EncryptedBackupEnvelope;
+                DataContractJsonSerializer envSer = new DataContractJsonSerializer(typeof(EncryptedBackupEnvelope));
+                using (MemoryStream ms = new MemoryStream(raw))
+                {
+                    env = envSer.ReadObject(ms) as EncryptedBackupEnvelope;
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"), ex);
             }
             if (env == null || string.IsNullOrEmpty(env.Salt) || string.IsNullOrEmpty(env.Iv)
                 || string.IsNullOrEmpty(env.Hmac) || string.IsNullOrEmpty(env.Data))
@@ -593,10 +618,26 @@ namespace LiteRDP.Services
                 throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
             }
 
-            byte[] salt = Convert.FromBase64String(env.Salt);
-            byte[] iv = Convert.FromBase64String(env.Iv);
-            byte[] expectedHmac = Convert.FromBase64String(env.Hmac);
-            byte[] cipherBytes = Convert.FromBase64String(env.Data);
+            byte[] salt;
+            byte[] iv;
+            byte[] expectedHmac;
+            byte[] cipherBytes;
+            try
+            {
+                salt = Convert.FromBase64String(env.Salt);
+                iv = Convert.FromBase64String(env.Iv);
+                expectedHmac = Convert.FromBase64String(env.Hmac);
+                cipherBytes = Convert.FromBase64String(env.Data);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"), ex);
+            }
+
+            if (salt.Length != 16 || iv.Length != 16 || expectedHmac.Length != 32 || cipherBytes.Length == 0)
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
+            }
 
             byte[] encKey;
             byte[] macKey;
@@ -629,16 +670,27 @@ namespace LiteRDP.Services
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"), ex);
             }
 
             BackupPayload payload;
-            DataContractJsonSerializer payloadSer = new DataContractJsonSerializer(typeof(BackupPayload));
-            using (MemoryStream ms = new MemoryStream(plainJson))
+            try
             {
-                payload = payloadSer.ReadObject(ms) as BackupPayload;
+                DataContractJsonSerializer payloadSer = new DataContractJsonSerializer(typeof(BackupPayload));
+                using (MemoryStream ms = new MemoryStream(plainJson))
+                {
+                    payload = payloadSer.ReadObject(ms) as BackupPayload;
+                }
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"), ex);
+            }
+            if (payload == null)
+            {
+                throw new InvalidOperationException(Loc.T("bak.err_decrypt"));
             }
 
             List<VmProfile> result = new List<VmProfile>();

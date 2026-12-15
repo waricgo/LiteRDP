@@ -27,13 +27,13 @@ namespace LiteRDP.Forms
         private NumericUpDown _numPort;
         private TextBox _txtUsername;
         private TextBox _txtPassword;
-        private CheckBox _chkShowPassword;
+        private ThemedCheckBox _chkShowPassword;
         private TextBox _txtDomain;
-        private CheckBox _chkAutoReconnect;
-        private CheckBox _chkAdminConsole;
+        private ThemedCheckBox _chkAutoReconnect;
+        private ThemedCheckBox _chkAdminConsole;
         private ComboBox _cmbHypervisor;
-        private CheckBox _chkHyperVAutoStart;
-        private CheckBox _chkHyperVAutoIp;
+        private ThemedCheckBox _chkHyperVAutoStart;
+        private ThemedCheckBox _chkHyperVAutoIp;
         private ComboBox _cmbHyperVVmName;
         private Button _btnRefreshHyperV;
         private Button _btnHyperVAdmins;
@@ -46,39 +46,39 @@ namespace LiteRDP.Forms
         private NumericUpDown _numRemoteW;
         private NumericUpDown _numRemoteH;
         private ComboBox _cmbColorDepth;
-        private CheckBox _chkSmartSizing;
-        private CheckBox _chkUseMultimon;
+        private ThemedCheckBox _chkSmartSizing;
+        private ThemedCheckBox _chkUseMultimon;
         private ComboBox _cmbWinPreset;
         private ComboBox _cmbAspectRatio;
         private NumericUpDown _numWinW;
         private NumericUpDown _numWinH;
-        private CheckBox _chkLockSize;
-        private CheckBox _chkRememberBounds;
-        private CheckBox _chkTopMost;
-        private CheckBox _chkBorderless;
+        private ThemedCheckBox _chkLockSize;
+        private ThemedCheckBox _chkRememberBounds;
+        private ThemedCheckBox _chkTopMost;
+        private ThemedCheckBox _chkBorderless;
         private TabControl _tabs;
         private ComboBox _cmbKeyboardHook;
-        private CheckBox _chkFontSmoothing;
-        private CheckBox _chkWallpaper;
-        private CheckBox _chkDirectX;
-        private CheckBox _chkBgScroll;
+        private ThemedCheckBox _chkFontSmoothing;
+        private ThemedCheckBox _chkWallpaper;
+        private ThemedCheckBox _chkDirectX;
+        private ThemedCheckBox _chkBgScroll;
 
         // Вкладка 3: Устройства и Ресурсы
-        private CheckBox _chkClipboard;
+        private ThemedCheckBox _chkClipboard;
         private ComboBox _cmbAudioMode;
         private ComboBox _cmbAudioQuality;
-        private CheckBox _chkMicrophone;
+        private ThemedCheckBox _chkMicrophone;
         private ComboBox _cmbDriveMode;
-        private CheckedListBox _clbDrives;
-        private CheckBox _chkDynamicDrives;
-        private CheckBox _chkPrinters;
-        private CheckBox _chkPorts;
-        private CheckBox _chkSmartCards;
+        private ThemedCheckedListBox _clbDrives;
+        private ThemedCheckBox _chkDynamicDrives;
+        private ThemedCheckBox _chkPrinters;
+        private ThemedCheckBox _chkPorts;
+        private ThemedCheckBox _chkSmartCards;
         private ComboBox _cmbCameraMode;
-        private CheckedListBox _clbCameras;
+        private ThemedCheckedListBox _clbCameras;
         private ComboBox _cmbDeviceMode;
-        private CheckedListBox _clbDevices;
-        private CheckBox _chkDynamicDevices;
+        private ThemedCheckedListBox _clbDevices;
+        private ThemedCheckBox _chkDynamicDevices;
         private Button _btnRescanDevices;
 
         public VmProfile ResultProfile { get; private set; }
@@ -106,6 +106,44 @@ namespace LiteRDP.Forms
             ThemeService.ApplyDarkTitleBar(Handle, ThemeService.IsDark);
         }
 
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            ClampToWorkingArea();
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            ClampToWorkingArea();
+        }
+
+        private void ClampToWorkingArea()
+        {
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            int frameW = Math.Max(0, Width - ClientSize.Width);
+            int frameH = Math.Max(0, Height - ClientSize.Height);
+            int maxW = Math.Max(320, wa.Width - frameW - 8);
+            int maxH = Math.Max(320, wa.Height - frameH - 8);
+            if (ClientSize.Width > maxW || ClientSize.Height > maxH)
+            {
+                ClientSize = new Size(Math.Min(ClientSize.Width, maxW), Math.Min(ClientSize.Height, maxH));
+            }
+            if (Left < wa.Left) Left = wa.Left;
+            if (Top < wa.Top) Top = wa.Top;
+            if (Right > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
+            if (Bottom > wa.Bottom) Top = Math.Max(wa.Top, wa.Bottom - Height);
+        }
+
+        private int MeasureTextWidth(string text, Font font)
+        {
+            return TextRenderer.MeasureText(
+                text ?? "",
+                font ?? Font,
+                new Size(2000, 100),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        }
+
         private void InitializeUi()
         {
             Text = string.IsNullOrWhiteSpace(_source.Host) && string.IsNullOrWhiteSpace(_source.Name)
@@ -119,7 +157,7 @@ namespace LiteRDP.Forms
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             AutoScaleMode = AutoScaleMode.Font;
-            ClientSize = new Size(710, 665);
+            ClientSize = new Size(724, 665);
 
             _toolTip = new ToolTip
             {
@@ -132,40 +170,47 @@ namespace LiteRDP.Forms
             TabControl tabs = new ThemedTabControl
             {
                 Location = new Point(12, 12),
-                Size = new Size(686, 594),
+                Size = new Size(700, 594),
+                Font = Font,
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right
             };
             _tabs = tabs;
+            Controls.Add(tabs);
 
-            TabPage tabConn = new TabPage(Loc.T("ed.tab_conn")) { Padding = new Padding(14), AutoScroll = true };
-            TabPage tabDisplay = new TabPage(Loc.T("ed.tab_display")) { Padding = new Padding(14) };
-            TabPage tabDevices = new TabPage(Loc.T("ed.tab_devices")) { Padding = new Padding(10), AutoScroll = true };
+            TabPage tabConn = new TabPage(Loc.T("ed.tab_conn")) { Padding = new Padding(12), AutoScroll = true, Font = Font };
+            TabPage tabDisplay = new TabPage(Loc.T("ed.tab_display")) { Padding = new Padding(12), Font = Font };
+            TabPage tabDevices = new TabPage(Loc.T("ed.tab_devices")) { Padding = new Padding(8), AutoScroll = true, Font = Font };
+
+            tabs.TabPages.Add(tabConn);
+            tabs.TabPages.Add(tabDisplay);
+            tabs.TabPages.Add(tabDevices);
 
             BuildConnectionTab(tabConn);
             BuildDisplayTab(tabDisplay);
             BuildDevicesTab(tabDevices);
 
-            tabs.TabPages.Add(tabConn);
-            tabs.TabPages.Add(tabDisplay);
-            tabs.TabPages.Add(tabDevices);
-            Controls.Add(tabs);
+            string expText = Loc.T("ed.btn_lrdp");
+            string saveText = Loc.T("ed.btn_save");
+            string cancelText = Loc.T("ed.btn_cancel");
+            int expW = Math.Max(155, MeasureTextWidth(expText, Font) + 22);
+            int saveW = Math.Max(120, MeasureTextWidth(saveText, Font) + 22);
+            int cancelW = Math.Max(120, MeasureTextWidth(cancelText, Font) + 22);
 
-            Button btnExportLrdp = new ThemedButton
+            Button btnCancel = new ThemedButton
             {
-                Text = Loc.T("ed.btn_lrdp"),
-                Size = new Size(155, 32),
-                Location = new Point(12, 618),
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Left
+                Text = cancelText,
+                Size = new Size(cancelW, 32),
+                Location = new Point(ClientSize.Width - 12 - cancelW, 618),
+                DialogResult = DialogResult.Cancel,
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Right
             };
-            btnExportLrdp.Click += OnExportLrdpClick;
-            _toolTip.SetToolTip(btnExportLrdp, Loc.T("btn.lrdp.hint"));
 
             Button btnSave = new ThemedButton
             {
-                Text = Loc.T("ed.btn_save"),
+                Text = saveText,
                 Tag = "theme:primary",
-                Size = new Size(120, 32),
-                Location = new Point(446, 618),
+                Size = new Size(saveW, 32),
+                Location = new Point(btnCancel.Left - 12 - saveW, 618),
                 BackColor = Color.FromArgb(25, 118, 210),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -174,14 +219,15 @@ namespace LiteRDP.Forms
             btnSave.FlatAppearance.BorderSize = 0;
             btnSave.Click += OnSaveClick;
 
-            Button btnCancel = new ThemedButton
+            Button btnExportLrdp = new ThemedButton
             {
-                Text = Loc.T("ed.btn_cancel"),
-                Size = new Size(120, 32),
-                Location = new Point(578, 618),
-                DialogResult = DialogResult.Cancel,
-                Anchor = AnchorStyles.Bottom | AnchorStyles.Right
+                Text = expText,
+                Size = new Size(Math.Min(expW, btnSave.Left - 24), 32),
+                Location = new Point(12, 618),
+                Anchor = AnchorStyles.Bottom | AnchorStyles.Left
             };
+            btnExportLrdp.Click += OnExportLrdpClick;
+            _toolTip.SetToolTip(btnExportLrdp, Loc.T("btn.lrdp.hint"));
 
             Controls.Add(btnExportLrdp);
             Controls.Add(btnSave);
@@ -193,9 +239,20 @@ namespace LiteRDP.Forms
         private void BuildConnectionTab(TabPage page)
         {
             int y = 10;
-            int lblX = 16;
-            int inpX = 180;
-            int inpW = 466;
+            int lblX = 14;
+            int rightEdge = 666;
+            string[] leftKeys = new string[]
+            {
+                "ed.lbl_name", "ed.lbl_group", "ed.lbl_host",
+                "ed.lbl_user", "ed.lbl_pass", "ed.lbl_domain"
+            };
+            int maxLblW = 0;
+            foreach (string key in leftKeys)
+            {
+                maxLblW = Math.Max(maxLblW, MeasureTextWidth(Loc.T(key), Font));
+            }
+            int inpX = Math.Max(180, lblX + maxLblW + 14);
+            int inpW = Math.Max(220, rightEdge - inpX);
 
             AddLabel(page, Loc.T("ed.lbl_name"), lblX, y + 3);
             _txtName = AddTextBox(page, inpX, y, inpW);
@@ -206,16 +263,18 @@ namespace LiteRDP.Forms
             y += 34;
 
             AddLabel(page, Loc.T("ed.lbl_host"), lblX, y + 3);
-            _txtHost = AddTextBox(page, inpX, y, 344);
-            AddLabel(page, Loc.T("ed.lbl_port"), 535, y + 3);
             _numPort = new ThemedNumericUpDown
             {
-                Location = new Point(582, y),
-                Size = new Size(64, 25),
+                Location = new Point(rightEdge - 68, y),
+                Size = new Size(68, 25),
                 Minimum = 1,
                 Maximum = 65535,
                 Value = 3389
             };
+            Label lblPort = AddLabel(page, Loc.T("ed.lbl_port"), rightEdge - 120, y + 3);
+            int portLblW = MeasureTextWidth(lblPort.Text, Font);
+            lblPort.Left = _numPort.Left - 8 - portLblW;
+            _txtHost = AddTextBox(page, inpX, y, Math.Max(140, lblPort.Left - 10 - inpX));
             page.Controls.Add(_numPort);
             y += 34;
 
@@ -224,37 +283,47 @@ namespace LiteRDP.Forms
             y += 34;
 
             AddLabel(page, Loc.T("ed.lbl_pass"), lblX, y + 3);
-            _txtPassword = AddTextBox(page, inpX, y, 360);
-            _txtPassword.UseSystemPasswordChar = true;
-            _chkShowPassword = new CheckBox
+            _chkShowPassword = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_show_pass"),
-                Location = new Point(552, y + 2),
+                Font = Font,
                 AutoSize = true
             };
+            page.Controls.Add(_chkShowPassword);
+            int showPassRoom = Math.Max(128, _chkShowPassword.GetPreferredSize(Size.Empty).Width + 4);
+            _chkShowPassword.Location = new Point(rightEdge - showPassRoom, y + 3);
+            _txtPassword = AddTextBox(page, inpX, y, Math.Max(160, _chkShowPassword.Left - 10 - inpX));
+            _txtPassword.UseSystemPasswordChar = true;
             _chkShowPassword.CheckedChanged += delegate
             {
                 _txtPassword.UseSystemPasswordChar = !_chkShowPassword.Checked;
             };
-            page.Controls.Add(_chkShowPassword);
             y += 34;
 
             AddLabel(page, Loc.T("ed.lbl_domain"), lblX, y + 3);
             _txtDomain = AddTextBox(page, inpX, y, inpW);
-            y += 36;
+            y += 34;
 
+            string secText = Loc.T("ed.lbl_sec_info");
+            Size secMeasured = TextRenderer.MeasureText(
+                secText,
+                Font,
+                new Size(inpW, 0),
+                TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+            int secH = Math.Max(22, secMeasured.Height + 4);
             Label lblSecInfo = new Label
             {
-                Text = Loc.T("ed.lbl_sec_info"),
+                Text = secText,
                 Tag = "theme:muted",
                 ForeColor = Color.FromArgb(95, 105, 120),
                 Location = new Point(inpX, y),
-                Size = new Size(inpW, 24)
+                Size = new Size(inpW, secH),
+                UseMnemonic = false
             };
             page.Controls.Add(lblSecInfo);
-            y += 28;
+            y += secH + 6;
 
-            _chkAutoReconnect = new CheckBox
+            _chkAutoReconnect = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_autoreconnect"),
                 Location = new Point(inpX, y),
@@ -263,27 +332,38 @@ namespace LiteRDP.Forms
             page.Controls.Add(_chkAutoReconnect);
             y += 26;
 
-            _chkAdminConsole = new CheckBox
+            _chkAdminConsole = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_admin"),
                 Location = new Point(inpX, y),
                 AutoSize = true
             };
             page.Controls.Add(_chkAdminConsole);
-            y += 32;
+            y += 30;
 
+            int grpW = 672;
             GroupBox grpHv = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_hv"),
-                Location = new Point(12, y),
-                Size = new Size(652, 174)
+                Font = Font,
+                Location = new Point(10, y),
+                Size = new Size(grpW, 174)
             };
+            page.Controls.Add(grpHv);
 
-            AddLabel(grpHv, Loc.T("ed.lbl_hv"), 14, 27);
+            Label lblHv = AddLabel(grpHv, Loc.T("ed.lbl_hv"), 14, 27);
+            Label lblHvVm = AddLabel(grpHv, Loc.T("ed.lbl_hv_vm"), 14, 60);
+            int hvInpX = Math.Max(168, 14 + Math.Max(MeasureTextWidth(lblHv.Text, Font), MeasureTextWidth(lblHvVm.Text, Font)) + 10);
+
+            string hvAdminsText = Loc.T("ed.btn_hv_admins");
+            string browseVmxText = Loc.T("ed.btn_browse_vmx");
+            int hvActionW = Math.Max(194, Math.Max(MeasureTextWidth(hvAdminsText, Font), MeasureTextWidth(browseVmxText, Font)) + 20);
+            int hvActionX = grpW - 14 - hvActionW;
+
             _cmbHypervisor = new ThemedComboBox
             {
-                Location = new Point(168, 24),
-                Size = new Size(268, 25),
+                Location = new Point(hvInpX, 24),
+                Size = new Size(Math.Max(160, hvActionX - 10 - hvInpX), 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbHypervisor.Items.AddRange(new object[]
@@ -298,9 +378,9 @@ namespace LiteRDP.Forms
 
             _btnHyperVAdmins = new ThemedButton
             {
-                Text = Loc.T("ed.btn_hv_admins"),
-                Location = new Point(444, 23),
-                Size = new Size(194, 27),
+                Text = hvAdminsText,
+                Location = new Point(hvActionX, 23),
+                Size = new Size(hvActionW, 27),
                 Visible = false
             };
             _btnHyperVAdmins.Click += delegate { HyperVService.AddCurrentUserToHyperVAdmins(this); };
@@ -308,31 +388,32 @@ namespace LiteRDP.Forms
 
             _btnBrowseVmx = new ThemedButton
             {
-                Text = Loc.T("ed.btn_browse_vmx"),
-                Location = new Point(444, 23),
-                Size = new Size(194, 27),
+                Text = browseVmxText,
+                Location = new Point(hvActionX, 23),
+                Size = new Size(hvActionW, 27),
                 Visible = false
             };
             _btnBrowseVmx.Click += OnBrowseVmxClick;
             grpHv.Controls.Add(_btnBrowseVmx);
 
-            AddLabel(grpHv, Loc.T("ed.lbl_hv_vm"), 14, 60);
-            _cmbHyperVVmName = new ThemedComboBox
-            {
-                Location = new Point(168, 57),
-                Size = new Size(364, 25),
-                DropDownStyle = ComboBoxStyle.DropDown
-            };
-            grpHv.Controls.Add(_cmbHyperVVmName);
-
+            string refreshText = Loc.T("ed.btn_refresh");
+            int refreshW = Math.Max(118, MeasureTextWidth(refreshText, Font) + 20);
             _btnRefreshHyperV = new ThemedButton
             {
-                Text = Loc.T("ed.btn_refresh"),
-                Location = new Point(538, 56),
-                Size = new Size(100, 27)
+                Text = refreshText,
+                Location = new Point(grpW - 14 - refreshW, 56),
+                Size = new Size(refreshW, 27)
             };
             _btnRefreshHyperV.Click += delegate { RefreshHypervisorVmList(true); };
             grpHv.Controls.Add(_btnRefreshHyperV);
+
+            _cmbHyperVVmName = new ThemedComboBox
+            {
+                Location = new Point(hvInpX, 57),
+                Size = new Size(Math.Max(160, _btnRefreshHyperV.Left - 8 - hvInpX), 25),
+                DropDownStyle = ComboBoxStyle.DropDown
+            };
+            grpHv.Controls.Add(_cmbHyperVVmName);
 
             _chkHyperVAutoStart = new ThemedCheckBox
             {
@@ -346,38 +427,73 @@ namespace LiteRDP.Forms
             _chkHyperVAutoIp = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_hv_ip"),
-                Location = new Point(405, 93),
+                Font = Font,
                 AutoSize = true
             };
             grpHv.Controls.Add(_chkHyperVAutoIp);
+
+            int startW = _chkHyperVAutoStart.GetPreferredSize(Size.Empty).Width;
+            int ipW = _chkHyperVAutoIp.GetPreferredSize(Size.Empty).Width;
+            int hintY;
+            if (14 + startW + 18 + ipW <= grpW - 14)
+            {
+                int ipX = Math.Max(14 + startW + 18, Math.Min(405, grpW - 14 - ipW));
+                _chkHyperVAutoIp.Location = new Point(ipX, 93);
+                hintY = 122;
+                grpHv.Height = 172;
+            }
+            else
+            {
+                _chkHyperVAutoIp.Location = new Point(14, 118);
+                hintY = 146;
+                grpHv.Height = 196;
+            }
 
             _lblHvHint = new Label
             {
                 Text = "",
                 Tag = "theme:muted",
                 ForeColor = Color.FromArgb(90, 100, 115),
-                Location = new Point(14, 124),
-                Size = new Size(624, 38)
+                Location = new Point(14, hintY),
+                Size = new Size(grpW - 28, 42),
+                UseMnemonic = false
             };
             grpHv.Controls.Add(_lblHvHint);
-
-            page.Controls.Add(grpHv);
         }
 
         private void BuildDisplayTab(TabPage page)
         {
+            int grpW = 672;
             GroupBox grpRemote = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_remote"),
-                Location = new Point(12, 8),
-                Size = new Size(652, 184)
+                Font = Font,
+                Location = new Point(10, 8),
+                Size = new Size(grpW, 184)
             };
+            page.Controls.Add(grpRemote);
 
-            AddLabel(grpRemote, Loc.T("ed.lbl_remote_preset"), 16, 30);
+            Label lblRemotePreset = AddLabel(grpRemote, Loc.T("ed.lbl_remote_preset"), 16, 30);
+            Label lblRemoteWh = AddLabel(grpRemote, Loc.T("ed.lbl_wh"), 16, 66);
+            int remoteInpX = Math.Max(180, 16 + Math.Max(MeasureTextWidth(lblRemotePreset.Text, Font), MeasureTextWidth(lblRemoteWh.Text, Font)) + 10);
+
+            _cmbColorDepth = new ThemedComboBox
+            {
+                Location = new Point(grpW - 14 - 84, 27),
+                Size = new Size(84, 25),
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbColorDepth.Items.AddRange(new object[] { "32-bit", "24-bit", "16-bit" });
+            grpRemote.Controls.Add(_cmbColorDepth);
+
+            Label lblColor = AddLabel(grpRemote, Loc.T("ed.lbl_color"), _cmbColorDepth.Left - 150, 30);
+            int colorRoom = Math.Max(150, MeasureTextWidth(lblColor.Text, Font) + 10);
+            lblColor.Left = _cmbColorDepth.Left - colorRoom;
+
             _cmbRemotePreset = new ThemedComboBox
             {
-                Location = new Point(180, 27),
-                Size = new Size(240, 25),
+                Location = new Point(remoteInpX, 27),
+                Size = new Size(Math.Max(140, lblColor.Left - 14 - remoteInpX), 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbRemotePreset.Items.AddRange(new object[]
@@ -392,27 +508,16 @@ namespace LiteRDP.Forms
             _cmbRemotePreset.SelectedIndexChanged += OnRemotePresetChanged;
             grpRemote.Controls.Add(_cmbRemotePreset);
 
-            AddLabel(grpRemote, Loc.T("ed.lbl_color"), 442, 30);
-            _cmbColorDepth = new ThemedComboBox
-            {
-                Location = new Point(552, 27),
-                Size = new Size(84, 25),
-                DropDownStyle = ComboBoxStyle.DropDownList
-            };
-            _cmbColorDepth.Items.AddRange(new object[] { "32-bit", "24-bit", "16-bit" });
-            grpRemote.Controls.Add(_cmbColorDepth);
-
-            AddLabel(grpRemote, Loc.T("ed.lbl_wh"), 16, 66);
-            _numRemoteW = new ThemedNumericUpDown { Location = new Point(180, 63), Size = new Size(85, 25), Minimum = 640, Maximum = 7680, Value = 1920 };
-            Label lblX = new Label { Text = "x", Location = new Point(272, 66), AutoSize = true };
-            _numRemoteH = new ThemedNumericUpDown { Location = new Point(288, 63), Size = new Size(85, 25), Minimum = 480, Maximum = 4320, Value = 1080 };
+            _numRemoteW = new ThemedNumericUpDown { Location = new Point(remoteInpX, 63), Size = new Size(85, 25), Minimum = 640, Maximum = 7680, Value = 1920 };
+            Label lblX = new Label { Text = "x", Location = new Point(remoteInpX + 92, 66), AutoSize = true };
+            _numRemoteH = new ThemedNumericUpDown { Location = new Point(remoteInpX + 108, 63), Size = new Size(85, 25), Minimum = 480, Maximum = 4320, Value = 1080 };
             _numRemoteW.ValueChanged += OnRemoteDimensionChanged;
             _numRemoteH.ValueChanged += OnRemoteDimensionChanged;
             grpRemote.Controls.Add(_numRemoteW);
             grpRemote.Controls.Add(lblX);
             grpRemote.Controls.Add(_numRemoteH);
 
-            _chkSmartSizing = new CheckBox
+            _chkSmartSizing = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_smart"),
                 Font = new Font(Font, FontStyle.Bold),
@@ -427,31 +532,58 @@ namespace LiteRDP.Forms
                 Tag = "theme:muted",
                 ForeColor = Color.FromArgb(90, 100, 115),
                 Location = new Point(36, 126),
-                Size = new Size(600, 22)
+                Size = new Size(grpW - 50, 22),
+                UseMnemonic = false
             };
             grpRemote.Controls.Add(lblHint);
 
-            _chkUseMultimon = new CheckBox
+            _chkUseMultimon = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_multimon"),
                 Location = new Point(16, 152),
                 AutoSize = true
             };
             grpRemote.Controls.Add(_chkUseMultimon);
-            page.Controls.Add(grpRemote);
 
             GroupBox grpWin = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_win"),
-                Location = new Point(12, 198),
-                Size = new Size(652, 218)
+                Font = Font,
+                Location = new Point(10, 198),
+                Size = new Size(grpW, 218)
             };
+            page.Controls.Add(grpWin);
 
-            AddLabel(grpWin, Loc.T("ed.lbl_win_preset"), 16, 30);
+            Label lblWinPreset = AddLabel(grpWin, Loc.T("ed.lbl_win_preset"), 16, 30);
+            Label lblWinWh = AddLabel(grpWin, Loc.T("ed.lbl_wh"), 16, 66);
+            int winInpX = Math.Max(180, 16 + Math.Max(MeasureTextWidth(lblWinPreset.Text, Font), MeasureTextWidth(lblWinWh.Text, Font)) + 10);
+
+            _cmbAspectRatio = new ThemedComboBox
+            {
+                Location = new Point(grpW - 14 - 160, 27),
+                Size = new Size(160, 25),
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbAspectRatio.Items.AddRange(new object[]
+            {
+                Loc.T("ed.ratio_auto"),
+                "16:9",
+                "16:10",
+                "4:3",
+                "21:9",
+                Loc.T("ed.ratio_free")
+            });
+            _cmbAspectRatio.SelectedIndexChanged += OnAspectRatioChanged;
+            grpWin.Controls.Add(_cmbAspectRatio);
+
+            Label lblRatio = AddLabel(grpWin, Loc.T("ed.lbl_ratio"), _cmbAspectRatio.Left - 105, 30);
+            int ratioRoom = Math.Max(105, MeasureTextWidth(lblRatio.Text, Font) + 10);
+            lblRatio.Left = _cmbAspectRatio.Left - ratioRoom;
+
             _cmbWinPreset = new ThemedComboBox
             {
-                Location = new Point(180, 27),
-                Size = new Size(194, 25),
+                Location = new Point(winInpX, 27),
+                Size = new Size(Math.Max(140, lblRatio.Left - 14 - winInpX), 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbWinPreset.Items.AddRange(new object[]
@@ -470,59 +602,41 @@ namespace LiteRDP.Forms
             _cmbWinPreset.SelectedIndexChanged += OnWindowPresetChanged;
             grpWin.Controls.Add(_cmbWinPreset);
 
-            AddLabel(grpWin, Loc.T("ed.lbl_ratio"), 388, 30);
-            _cmbAspectRatio = new ThemedComboBox
-            {
-                Location = new Point(474, 27),
-                Size = new Size(162, 25),
-                DropDownStyle = ComboBoxStyle.DropDownList
-            };
-            _cmbAspectRatio.Items.AddRange(new object[]
-            {
-                Loc.T("ed.ratio_auto"),
-                "16:9",
-                "16:10",
-                "4:3",
-                "21:9",
-                Loc.T("ed.ratio_free")
-            });
-            _cmbAspectRatio.SelectedIndexChanged += OnAspectRatioChanged;
-            grpWin.Controls.Add(_cmbAspectRatio);
-
-            AddLabel(grpWin, Loc.T("ed.lbl_wh"), 16, 66);
-            _numWinW = new ThemedNumericUpDown { Location = new Point(180, 63), Size = new Size(85, 25), Minimum = 160, Maximum = 7680, Value = 1280 };
-            Label lblX2 = new Label { Text = "x", Location = new Point(272, 66), AutoSize = true };
-            _numWinH = new ThemedNumericUpDown { Location = new Point(288, 63), Size = new Size(85, 25), Minimum = 90, Maximum = 4320, Value = 720 };
+            _numWinW = new ThemedNumericUpDown { Location = new Point(winInpX, 63), Size = new Size(85, 25), Minimum = 160, Maximum = 7680, Value = 1280 };
+            Label lblX2 = new Label { Text = "x", Location = new Point(winInpX + 92, 66), AutoSize = true };
+            _numWinH = new ThemedNumericUpDown { Location = new Point(winInpX + 108, 63), Size = new Size(85, 25), Minimum = 90, Maximum = 4320, Value = 720 };
             _numWinW.ValueChanged += OnWindowWidthChanged;
             _numWinH.ValueChanged += OnWindowHeightChanged;
             grpWin.Controls.Add(_numWinW);
             grpWin.Controls.Add(lblX2);
             grpWin.Controls.Add(_numWinH);
 
-            AddQuickSizeBtn(grpWin, "320x180", 388, 62, 320, 180);
-            AddQuickSizeBtn(grpWin, "480x270", 453, 62, 480, 270);
-            AddQuickSizeBtn(grpWin, "640x360", 518, 62, 640, 360);
-            AddQuickSizeBtn(grpWin, "960x540", 583, 62, 960, 540);
+            int quickStartX = Math.Max(394, _numWinH.Right + 12);
+            int quickStep = Math.Max(60, (grpW - 14 - quickStartX + 4) / 4);
+            AddQuickSizeBtn(grpWin, "320x180", quickStartX, 62, 320, 180);
+            AddQuickSizeBtn(grpWin, "480x270", quickStartX + quickStep, 62, 480, 270);
+            AddQuickSizeBtn(grpWin, "640x360", quickStartX + quickStep * 2, 62, 640, 360);
+            AddQuickSizeBtn(grpWin, "960x540", quickStartX + quickStep * 3, 62, 960, 540);
 
-            _chkLockSize = new CheckBox
+            _chkLockSize = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_lock"),
                 Location = new Point(16, 102),
                 AutoSize = true
             };
-            _chkRememberBounds = new CheckBox
+            _chkRememberBounds = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_remember"),
                 Location = new Point(16, 130),
                 AutoSize = true
             };
-            _chkTopMost = new CheckBox
+            _chkTopMost = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_topmost"),
                 Location = new Point(16, 158),
                 AutoSize = true
             };
-            _chkBorderless = new CheckBox
+            _chkBorderless = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_borderless"),
                 Location = new Point(16, 186),
@@ -533,20 +647,22 @@ namespace LiteRDP.Forms
             grpWin.Controls.Add(_chkRememberBounds);
             grpWin.Controls.Add(_chkTopMost);
             grpWin.Controls.Add(_chkBorderless);
-            page.Controls.Add(grpWin);
 
             GroupBox grpInput = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_input"),
-                Location = new Point(12, 424),
-                Size = new Size(652, 125)
+                Font = Font,
+                Location = new Point(10, 424),
+                Size = new Size(grpW, 125)
             };
+            page.Controls.Add(grpInput);
 
-            AddLabel(grpInput, Loc.T("ed.lbl_keys"), 16, 28);
+            Label lblKeys = AddLabel(grpInput, Loc.T("ed.lbl_keys"), 16, 28);
+            int kbInpX = Math.Max(180, 16 + MeasureTextWidth(lblKeys.Text, Font) + 10);
             _cmbKeyboardHook = new ThemedComboBox
             {
-                Location = new Point(180, 25),
-                Size = new Size(456, 25),
+                Location = new Point(kbInpX, 25),
+                Size = new Size(Math.Max(220, grpInput.Width - 16 - kbInpX), 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbKeyboardHook.Items.AddRange(new object[]
@@ -557,56 +673,61 @@ namespace LiteRDP.Forms
             });
             grpInput.Controls.Add(_cmbKeyboardHook);
 
-            _chkFontSmoothing = new CheckBox { Text = Loc.T("ed.chk_cleartype"), Location = new Point(16, 62), AutoSize = true };
-            _chkWallpaper = new CheckBox { Text = Loc.T("ed.chk_wallpaper"), Location = new Point(285, 62), AutoSize = true };
-            _chkDirectX = new CheckBox { Text = Loc.T("ed.chk_directx"), Location = new Point(16, 90), AutoSize = true };
-            _chkBgScroll = new CheckBox { Text = Loc.T("ed.chk_bg_scroll"), Location = new Point(285, 90), AutoSize = true };
+            _chkFontSmoothing = new ThemedCheckBox { Text = Loc.T("ed.chk_cleartype"), Location = new Point(16, 62), AutoSize = true };
+            _chkWallpaper = new ThemedCheckBox { Text = Loc.T("ed.chk_wallpaper"), AutoSize = true };
+            _chkDirectX = new ThemedCheckBox { Text = Loc.T("ed.chk_directx"), Location = new Point(16, 90), AutoSize = true };
+            _chkBgScroll = new ThemedCheckBox { Text = Loc.T("ed.chk_bg_scroll"), AutoSize = true };
 
             grpInput.Controls.Add(_chkFontSmoothing);
             grpInput.Controls.Add(_chkWallpaper);
             grpInput.Controls.Add(_chkDirectX);
             grpInput.Controls.Add(_chkBgScroll);
-            page.Controls.Add(grpInput);
+
+            int col1MaxW = Math.Max(_chkFontSmoothing.GetPreferredSize(Size.Empty).Width, _chkDirectX.GetPreferredSize(Size.Empty).Width);
+            int col2MaxW = Math.Max(_chkWallpaper.GetPreferredSize(Size.Empty).Width, _chkBgScroll.GetPreferredSize(Size.Empty).Width);
+            int col2X = Math.Max(310, 16 + col1MaxW + 20);
+            if (col2X + col2MaxW > grpW - 14)
+            {
+                col2X = Math.Max(16 + col1MaxW + 12, grpW - 14 - col2MaxW);
+            }
+            _chkWallpaper.Location = new Point(col2X, 62);
+            _chkBgScroll.Location = new Point(col2X, 90);
         }
 
         private void BuildDevicesTab(TabPage page)
         {
+            int grpW = 672;
             GroupBox grpAudio = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_audio"),
-                Location = new Point(10, 8),
-                Size = new Size(632, 126)
+                Font = Font,
+                Location = new Point(10, 6),
+                Size = new Size(grpW, 114)
             };
+            page.Controls.Add(grpAudio);
 
-            _chkClipboard = new CheckBox
+            _chkClipboard = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_clipboard"),
-                Location = new Point(14, 24),
+                Location = new Point(14, 22),
                 AutoSize = true,
                 UseMnemonic = false
             };
             grpAudio.Controls.Add(_chkClipboard);
 
-            AddLabel(grpAudio, Loc.T("ed.lbl_audio"), 14, 56);
-            _cmbAudioMode = new ThemedComboBox
-            {
-                Location = new Point(112, 53),
-                Size = new Size(215, 25),
-                DropDownStyle = ComboBoxStyle.DropDownList
-            };
-            _cmbAudioMode.Items.AddRange(new object[]
-            {
-                Loc.T("ed.audio_local"),
-                Loc.T("ed.audio_remote"),
-                Loc.T("ed.audio_off")
-            });
-            grpAudio.Controls.Add(_cmbAudioMode);
+            Label lblAudio = AddLabel(grpAudio, Loc.T("ed.lbl_audio"), 14, 55);
+            int audioModeX = Math.Max(118, 14 + MeasureTextWidth(lblAudio.Text, Font) + 10);
 
-            AddLabel(grpAudio, Loc.T("ed.lbl_audio_q"), 342, 56);
+            Label lblAudioQ = AddLabel(grpAudio, Loc.T("ed.lbl_audio_q"), grpW - 300, 55);
+            int audioQRoom = Math.Max(78, MeasureTextWidth(lblAudioQ.Text, Font) + 10);
+
+            int availCombos = (grpW - 14) - audioModeX - 12 - audioQRoom;
+            int audioQualW = Math.Max(170, Math.Min(232, availCombos - Math.Min(212, availCombos / 2)));
+
             _cmbAudioQuality = new ThemedComboBox
             {
-                Location = new Point(415, 53),
-                Size = new Size(195, 25),
+                Location = new Point(grpW - 14 - audioQualW, 52),
+                Size = new Size(audioQualW, 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbAudioQuality.Items.AddRange(new object[]
@@ -617,27 +738,61 @@ namespace LiteRDP.Forms
             });
             grpAudio.Controls.Add(_cmbAudioQuality);
 
-            _chkMicrophone = new CheckBox
+            lblAudioQ.Left = _cmbAudioQuality.Left - audioQRoom;
+
+            _cmbAudioMode = new ThemedComboBox
+            {
+                Location = new Point(audioModeX, 52),
+                Size = new Size(Math.Max(130, lblAudioQ.Left - 12 - audioModeX), 25),
+                DropDownStyle = ComboBoxStyle.DropDownList
+            };
+            _cmbAudioMode.Items.AddRange(new object[]
+            {
+                Loc.T("ed.audio_local"),
+                Loc.T("ed.audio_remote"),
+                Loc.T("ed.audio_off")
+            });
+            grpAudio.Controls.Add(_cmbAudioMode);
+
+            _chkMicrophone = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_mic"),
-                Location = new Point(14, 90),
+                Location = new Point(14, 84),
                 AutoSize = true
             };
             grpAudio.Controls.Add(_chkMicrophone);
-            page.Controls.Add(grpAudio);
 
             GroupBox grpDrives = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_drives"),
-                Location = new Point(10, 142),
-                Size = new Size(632, 168)
+                Font = Font,
+                Location = new Point(10, 126),
+                Size = new Size(grpW, 148)
             };
+            page.Controls.Add(grpDrives);
 
-            AddLabel(grpDrives, Loc.T("ed.lbl_drive_mode"), 14, 28);
+            Label lblDriveMode = AddLabel(grpDrives, Loc.T("ed.lbl_drive_mode"), 14, 25);
+            int drvModeX = Math.Max(128, 14 + MeasureTextWidth(lblDriveMode.Text, Font) + 10);
+
+            string rescanText = Loc.T("ed.btn_rescan");
+            int rescanW = Math.Max(162, MeasureTextWidth(rescanText, Font) + 20);
+            _btnRescanDevices = new ThemedButton
+            {
+                Text = rescanText,
+                Location = new Point(grpW - 14 - rescanW, 20),
+                Size = new Size(rescanW, 27)
+            };
+            _btnRescanDevices.Click += delegate
+            {
+                LoadHostDevicesAsyncFriendly();
+                PopulateDeviceListsFromSnapshot(_source);
+            };
+            grpDrives.Controls.Add(_btnRescanDevices);
+
             _cmbDriveMode = new ThemedComboBox
             {
-                Location = new Point(128, 25),
-                Size = new Size(245, 25),
+                Location = new Point(drvModeX, 22),
+                Size = new Size(Math.Max(160, _btnRescanDevices.Left - 12 - drvModeX), 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbDriveMode.Items.AddRange(new object[]
@@ -652,57 +807,48 @@ namespace LiteRDP.Forms
             };
             grpDrives.Controls.Add(_cmbDriveMode);
 
-            _btnRescanDevices = new ThemedButton
+            _clbDrives = new ThemedCheckedListBox
             {
-                Text = Loc.T("ed.btn_rescan"),
-                Location = new Point(452, 23),
-                Size = new Size(162, 27)
+                Location = new Point(14, 54),
+                Size = new Size(grpW - 28, 62)
             };
-            _btnRescanDevices.Click += delegate
-            {
-                LoadHostDevicesAsyncFriendly();
-                PopulateDeviceListsFromSnapshot(_source);
-            };
-            grpDrives.Controls.Add(_btnRescanDevices);
-
-            _clbDrives = new CheckedListBox
-            {
-                Location = new Point(14, 58),
-                Size = new Size(600, 72),
-                BorderStyle = BorderStyle.FixedSingle,
-                CheckOnClick = true
-            };
-            DarkBorderHelper.Attach(_clbDrives);
             grpDrives.Controls.Add(_clbDrives);
 
-            _chkDynamicDrives = new CheckBox
+            _chkDynamicDrives = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_dyn_drives"),
-                Location = new Point(14, 136),
+                Location = new Point(14, 122),
                 AutoSize = true
             };
             grpDrives.Controls.Add(_chkDynamicDrives);
-            page.Controls.Add(grpDrives);
 
             GroupBox grpPeripherals = new ThemedGroupBox
             {
                 Text = Loc.T("ed.grp_periph"),
-                Location = new Point(10, 318),
-                Size = new Size(632, 310)
+                Font = Font,
+                Location = new Point(10, 280),
+                Size = new Size(grpW, 266)
             };
+            page.Controls.Add(grpPeripherals);
 
-            _chkPrinters = new CheckBox { Text = Loc.T("ed.chk_printers"), Location = new Point(14, 26), AutoSize = true };
-            _chkPorts = new CheckBox { Text = Loc.T("ed.chk_ports"), Location = new Point(145, 26), AutoSize = true };
-            _chkSmartCards = new CheckBox { Text = Loc.T("ed.chk_smartcards"), Location = new Point(315, 26), AutoSize = true };
+            _chkPrinters = new ThemedCheckBox { Text = Loc.T("ed.chk_printers"), Location = new Point(14, 22), AutoSize = true };
+            _chkPorts = new ThemedCheckBox { Text = Loc.T("ed.chk_ports"), AutoSize = true };
+            _chkSmartCards = new ThemedCheckBox { Text = Loc.T("ed.chk_smartcards"), AutoSize = true };
             grpPeripherals.Controls.Add(_chkPrinters);
             grpPeripherals.Controls.Add(_chkPorts);
             grpPeripherals.Controls.Add(_chkSmartCards);
+            _chkPorts.Location = new Point(Math.Max(150, _chkPrinters.Left + _chkPrinters.GetPreferredSize(Size.Empty).Width + 22), 22);
+            _chkSmartCards.Location = new Point(Math.Max(320, _chkPorts.Left + _chkPorts.GetPreferredSize(Size.Empty).Width + 22), 22);
 
-            AddLabel(grpPeripherals, Loc.T("ed.lbl_cams"), 14, 60);
+            Label lblCams = AddLabel(grpPeripherals, Loc.T("ed.lbl_cams"), 14, 55);
+            Label lblPnp = AddLabel(grpPeripherals, Loc.T("ed.lbl_pnp"), 14, 143);
+            int periphModeX = Math.Max(132, 14 + Math.Max(MeasureTextWidth(lblCams.Text, Font), MeasureTextWidth(lblPnp.Text, Font)) + 10);
+            int periphModeW = Math.Min(260, grpW - 14 - periphModeX);
+
             _cmbCameraMode = new ThemedComboBox
             {
-                Location = new Point(128, 57),
-                Size = new Size(245, 25),
+                Location = new Point(periphModeX, 52),
+                Size = new Size(periphModeW, 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbCameraMode.Items.AddRange(new object[]
@@ -717,21 +863,17 @@ namespace LiteRDP.Forms
             };
             grpPeripherals.Controls.Add(_cmbCameraMode);
 
-            _clbCameras = new CheckedListBox
+            _clbCameras = new ThemedCheckedListBox
             {
-                Location = new Point(14, 88),
-                Size = new Size(600, 56),
-                BorderStyle = BorderStyle.FixedSingle,
-                CheckOnClick = true
+                Location = new Point(14, 82),
+                Size = new Size(grpW - 28, 52)
             };
-            DarkBorderHelper.Attach(_clbCameras);
             grpPeripherals.Controls.Add(_clbCameras);
 
-            AddLabel(grpPeripherals, Loc.T("ed.lbl_pnp"), 14, 154);
             _cmbDeviceMode = new ThemedComboBox
             {
-                Location = new Point(128, 151),
-                Size = new Size(245, 25),
+                Location = new Point(periphModeX, 140),
+                Size = new Size(periphModeW, 25),
                 DropDownStyle = ComboBoxStyle.DropDownList
             };
             _cmbDeviceMode.Items.AddRange(new object[]
@@ -746,24 +888,20 @@ namespace LiteRDP.Forms
             };
             grpPeripherals.Controls.Add(_cmbDeviceMode);
 
-            _clbDevices = new CheckedListBox
+            _clbDevices = new ThemedCheckedListBox
             {
-                Location = new Point(14, 182),
-                Size = new Size(600, 88),
-                BorderStyle = BorderStyle.FixedSingle,
-                CheckOnClick = true
+                Location = new Point(14, 170),
+                Size = new Size(grpW - 28, 66)
             };
-            DarkBorderHelper.Attach(_clbDevices);
             grpPeripherals.Controls.Add(_clbDevices);
 
-            _chkDynamicDevices = new CheckBox
+            _chkDynamicDevices = new ThemedCheckBox
             {
                 Text = Loc.T("ed.chk_dyn_pnp"),
-                Location = new Point(14, 276),
+                Location = new Point(14, 241),
                 AutoSize = true
             };
             grpPeripherals.Controls.Add(_chkDynamicDevices);
-            page.Controls.Add(grpPeripherals);
         }
 
         private void AddQuickSizeBtn(Control parent, string text, int x, int y, int w, int h)
@@ -776,7 +914,7 @@ namespace LiteRDP.Forms
                 Font = new Font("Segoe UI", 8.2f),
                 Padding = new Padding(0)
             };
-            _toolTip.SetToolTip(btn, string.Format("Установить размер окна {0}x{1} пикселей.", w, h));
+            _toolTip.SetToolTip(btn, Loc.Tf("ed.quick_size_hint", w, h));
             btn.Click += delegate
             {
                 _updatingWinSize = true;
@@ -931,7 +1069,7 @@ namespace LiteRDP.Forms
                 }
                 if (!exists)
                 {
-                    _clbDrives.Items.Add(new ListEntry(extra, extra + "\\  [Сейчас не подключён]"), true);
+                    _clbDrives.Items.Add(new ListEntry(extra, Loc.Tf("ed.drv_disconnected", extra)), true);
                 }
             }
 
@@ -1173,8 +1311,8 @@ namespace LiteRDP.Forms
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Title = "Выбор файла виртуальной машины VMware";
-                ofd.Filter = "Виртуальные машины VMware (*.vmx)|*.vmx|Все файлы (*.*)|*.*";
+                ofd.Title = Loc.T("ed.vmx_title");
+                ofd.Filter = Loc.T("ed.vmx_filter");
                 if (ofd.ShowDialog(this) == DialogResult.OK)
                 {
                     _cmbHyperVVmName.Text = ofd.FileName;
@@ -1211,7 +1349,7 @@ namespace LiteRDP.Forms
                 {
                     MessageBox.Show(
                         this,
-                        "Нет прав чтения списка ВМ Hyper-V без UAC.\n\nВы можете ввести имя ВМ вручную или нажать «Права без UAC».",
+                        Loc.T("ed.hv_list_denied"),
                         "LiteRDP — Hyper-V",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Information);
@@ -1219,10 +1357,10 @@ namespace LiteRDP.Forms
                 else if (unavailable)
                 {
                     string hint = hv == HypervisorType.HyperV
-                        ? "Служба Hyper-V не найдена на этом ПК."
+                        ? Loc.T("ed.hv_unavail_hyperv")
                         : (hv == HypervisorType.VirtualBox
-                            ? "Oracle VirtualBox (VBoxManage.exe) не найден на этом ПК."
-                            : "VMware (vmrun.exe) не найден на этом ПК — вы можете указать путь к .vmx вручную.");
+                            ? Loc.T("ed.hv_unavail_vbox")
+                            : Loc.T("ed.hv_unavail_vmware"));
                     MessageBox.Show(this, hint, "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
             }

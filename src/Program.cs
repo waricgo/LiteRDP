@@ -9,6 +9,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using LiteRDP.Controls;
 using LiteRDP.Forms;
@@ -295,7 +296,43 @@ namespace LiteRDP
                         {
                             throw new InvalidOperationException("Encrypted backup accepted wrong master password!");
                         }
-                        log.AppendLine("Encrypted Backup (.lrdpbak) AES-256 + HMAC OK");
+
+                        string tmpCorruptBak = Path.Combine(Path.GetTempPath(), "literdp_corrupt_" + Guid.NewGuid().ToString("N") + ".lrdpbak");
+                        try
+                        {
+                            string[] malformedPayloads = new string[]
+                            {
+                                "{not valid json!!!",
+                                "{\"Version\":1,\"Salt\":\"!!!\",\"Iv\":\"AA==\",\"Hmac\":\"AA==\",\"Data\":\"AA==\"}",
+                                "{\"Version\":1,\"Salt\":\"AAAA\",\"Iv\":\"AAAA\",\"Hmac\":\"AAAA\",\"Data\":\"AAAA\"}"
+                            };
+                            foreach (string badContent in malformedPayloads)
+                            {
+                                File.WriteAllText(tmpCorruptBak, badContent, Encoding.UTF8);
+                                bool threwExpected = false;
+                                try
+                                {
+                                    StorageService.ImportEncryptedBackup(tmpCorruptBak, "MasterSecret#2026");
+                                }
+                                catch (InvalidOperationException exBak)
+                                {
+                                    if (!string.Equals(exBak.Message, Loc.T("bak.err_decrypt"), StringComparison.Ordinal))
+                                    {
+                                        throw new InvalidOperationException("Expected bak.err_decrypt message on corrupted backup, got: " + exBak.Message);
+                                    }
+                                    threwExpected = true;
+                                }
+                                if (!threwExpected)
+                                {
+                                    throw new InvalidOperationException("Corrupted encrypted backup did not throw InvalidOperationException.");
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            if (File.Exists(tmpCorruptBak)) File.Delete(tmpCorruptBak);
+                        }
+                        log.AppendLine("Encrypted Backup (.lrdpbak) AES-256 + HMAC + Malformed Rejection OK");
                     }
                     finally
                     {
@@ -581,7 +618,131 @@ namespace LiteRDP
                 {
                     throw new InvalidOperationException("UpdateService.CompareVersions mismatch.");
                 }
-                log.AppendLine("ThemeService + UpdateService.CompareVersions OK");
+                string[] safeReleaseUrls = new string[]
+                {
+                    "https://github.com/waricgo/LiteRDP/releases/latest",
+                    "https://github.com/waricgo/LiteRDP/releases/tag/v1.3.4"
+                };
+                foreach (string safeUrl in safeReleaseUrls)
+                {
+                    if (!UpdateService.IsSafeReleaseUrl(safeUrl))
+                    {
+                        throw new InvalidOperationException("UpdateService.IsSafeReleaseUrl rejected valid URL: " + safeUrl);
+                    }
+                }
+                string[] unsafeReleaseUrls = new string[]
+                {
+                    "http://github.com/waricgo/LiteRDP/releases",
+                    "https://evil.example/releases",
+                    "https://user@github.com:8443/waricgo/LiteRDP/releases",
+                    "https://github.com/other/repo/releases",
+                    null,
+                    ""
+                };
+                foreach (string unsafeUrl in unsafeReleaseUrls)
+                {
+                    if (UpdateService.IsSafeReleaseUrl(unsafeUrl))
+                    {
+                        throw new InvalidOperationException("UpdateService.IsSafeReleaseUrl accepted unsafe URL: " + (unsafeUrl ?? "<null>"));
+                    }
+                }
+                log.AppendLine("ThemeService + UpdateService.CompareVersions + IsSafeReleaseUrl OK");
+
+                // 5b2. Проверка DarkBorderHelper, ThemedComboBox и ThemedCheckedListBox.
+                ThemeService.SetTheme("Dark");
+                using (Form ctrlHost = new Form())
+                {
+                    ctrlHost.ShowInTaskbar = false;
+                    ctrlHost.StartPosition = FormStartPosition.Manual;
+                    ctrlHost.Location = new Point(-32000, -32000);
+                    ctrlHost.Size = new Size(320, 240);
+
+                    TextBox taggedTb = new TextBox();
+                    taggedTb.Tag = "theme:muted";
+                    taggedTb.BorderStyle = BorderStyle.FixedSingle;
+                    ctrlHost.Controls.Add(taggedTb);
+
+                    ThemedComboBox tcb = new ThemedComboBox();
+                    tcb.Location = new Point(10, 40);
+                    tcb.Size = new Size(160, 25);
+                    ctrlHost.Controls.Add(tcb);
+
+                    ThemedCheckedListBox tclb = new ThemedCheckedListBox();
+                    tclb.Location = new Point(10, 80);
+                    tclb.Size = new Size(200, 80);
+                    tclb.Items.Add("Item 1", true);
+                    tclb.Enabled = false;
+                    ctrlHost.Controls.Add(tclb);
+
+                    IntPtr hostHandle = ctrlHost.Handle;
+                    DarkBorderHelper.Attach(taggedTb);
+                    DarkBorderHelper.Attach(taggedTb);
+                    DarkBorderHelper.Attach(taggedTb);
+                    if (!string.Equals(taggedTb.Tag as string, "theme:muted", StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException("DarkBorderHelper.Attach overwrote Tag='theme:muted'.");
+                    }
+
+                    if (tcb.ItemHeight < tcb.Font.Height + 3)
+                    {
+                        throw new InvalidOperationException("ThemedComboBox.ItemHeight too small: " + tcb.ItemHeight + " vs Font.Height=" + tcb.Font.Height);
+                    }
+                    tcb.Font = new Font("Segoe UI", 12f);
+                    if (tcb.ItemHeight < tcb.Font.Height + 3)
+                    {
+                        throw new InvalidOperationException("ThemedComboBox.ItemHeight did not scale with Font: " + tcb.ItemHeight + " vs Font.Height=" + tcb.Font.Height);
+                    }
+
+                    tclb.RefreshTheme();
+                    if (tclb.BackColor.ToArgb() != ThemeService.Palette.DisabledBg.ToArgb())
+                    {
+                        throw new InvalidOperationException("ThemedCheckedListBox disabled dark BackColor mismatch: " + tclb.BackColor + " vs " + ThemeService.Palette.DisabledBg);
+                    }
+                    if (tclb.ItemHeight < 18)
+                    {
+                        throw new InvalidOperationException("ThemedCheckedListBox.ItemHeight expected >= 18, got " + tclb.ItemHeight);
+                    }
+                    log.AppendLine(string.Format("ThemedControls OK: TagPreserved=True, ComboItemH={0}, CheckedListItemH={1}",
+                        tcb.ItemHeight, tclb.ItemHeight));
+                }
+
+                // 5b3. Проверка LiteRdpAppContext.ExitAll() при скрытом MainForm + открытом SessionForm.
+                string tmpExitJson = Path.Combine(Path.GetTempPath(), "literdp_exit_" + Guid.NewGuid().ToString("N") + ".json");
+                try
+                {
+                    LiteRdpAppContext exitCtx = new LiteRdpAppContext(new StorageService(tmpExitJson), false);
+                    MainForm exitMgr = exitCtx.ShowMainForm();
+                    exitMgr.SuppressAutoPing = true;
+                    exitMgr.Opacity = 0;
+                    exitMgr.ShowInTaskbar = false;
+
+                    VmProfile exitVm = new VmProfile { Name = "ExitTestVM", Host = "127.0.0.1", WindowWidth = 640, WindowHeight = 400 };
+                    SessionForm exitWin = exitCtx.OpenOrFocusSession(exitVm, null, false);
+                    exitWin.Opacity = 0;
+                    exitWin.ShowInTaskbar = false;
+                    Application.DoEvents();
+
+                    exitMgr.Close();
+                    Application.DoEvents();
+                    if (exitMgr.Visible || exitCtx.OpenSessionCount != 1)
+                    {
+                        throw new InvalidOperationException("Expected hidden MainForm and 1 open SessionForm before ExitAll().");
+                    }
+
+                    exitCtx.ExitAll();
+                    Application.DoEvents();
+                    if (exitCtx.OpenSessionCount != 0 || !exitWin.IsDisposed || !exitMgr.IsDisposed)
+                    {
+                        throw new InvalidOperationException("LiteRdpAppContext.ExitAll() did not close all forms cleanly.");
+                    }
+                    exitCtx.ExitAll();
+                    exitCtx.Dispose();
+                    log.AppendLine("LiteRdpAppContext.ExitAll() Single-Exit OK");
+                }
+                finally
+                {
+                    if (File.Exists(tmpExitJson)) File.Delete(tmpExitJson);
+                }
 
                 // 5c. Проверка ShortcutService (создание .lnk с AppUserModelID).
                 string tmpLnk = Path.Combine(Path.GetTempPath(), "literdp_shortcut_" + Guid.NewGuid().ToString("N") + ".lnk");
@@ -646,6 +807,14 @@ namespace LiteRDP
                 }
                 log.AppendLine(string.Format("Localization OK: Languages={0}, MissingKeys=0, SampleDistinctTitles={1}",
                     supportedLangs.Count, distinctTitles.Count));
+
+                // 6b. Проверка паритета фильтров (|) и плейсхолдеров ({0}, {1}, {2:N0}) во всех 20 языках.
+                VerifyLocalizationFiltersAndPlaceholders();
+                log.AppendLine("Localization Filter & Placeholder Parity (20 languages) OK");
+
+                // 7. Проверка раскладки ProfileEditorForm (zero-scroll Devices tab, без перекрытий) и BackupPasswordDialog.
+                VerifyDialogLayouts();
+                log.AppendLine("Dialog Layout Audit (20 languages: ProfileEditorForm + BackupPasswordDialog) OK");
 
                 log.AppendLine("SELFTEST PASS");
             }
@@ -860,6 +1029,43 @@ namespace LiteRDP
                             bak.Close();
                         }
 
+                        // Light-mode Russian audit screenshots for ProfileEditorForm and BackupPasswordDialog
+                        Loc.SetLanguage("ru");
+                        ThemeService.SetTheme("Light");
+                        using (ProfileEditorForm edRu = new ProfileEditorForm(vm1))
+                        {
+                            edRu.StartPosition = FormStartPosition.Manual;
+                            edRu.Location = new Point(80, 40);
+                            edRu.SelectTab(0);
+                            edRu.Show();
+                            edRu.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(200);
+                            Application.DoEvents();
+                            SaveWindowPng(edRu, Path.Combine(auditDir, "settings-conn-light-ru.png"));
+
+                            edRu.SelectTab(2);
+                            edRu.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(edRu, Path.Combine(auditDir, "settings-dev-light-ru.png"));
+                            edRu.Close();
+                        }
+
+                        using (BackupPasswordDialog bakRu = new BackupPasswordDialog(true))
+                        {
+                            bakRu.StartPosition = FormStartPosition.Manual;
+                            bakRu.Location = new Point(100, 100);
+                            bakRu.Show();
+                            bakRu.Refresh();
+                            Application.DoEvents();
+                            System.Threading.Thread.Sleep(150);
+                            Application.DoEvents();
+                            SaveWindowPng(bakRu, Path.Combine(auditDir, "backup-light-ru.png"));
+                            bakRu.Close();
+                        }
+
                         Loc.SetLanguage("ru");
                         ThemeService.SetTheme("Dark");
                         VmProfile ovProf = new VmProfile
@@ -954,6 +1160,322 @@ namespace LiteRDP
                     form.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
                 }
                 bmp.Save(path, ImageFormat.Png);
+            }
+        }
+
+        private static void VerifyLocalizationFiltersAndPlaceholders()
+        {
+            List<string> enKeys = LoadEnglishKeysFromResource();
+            if (enKeys.Count == 0)
+            {
+                throw new InvalidOperationException("Failed to read [en] keys from embedded strings.txt.");
+            }
+
+            string prevLang = Loc.CurrentCode;
+            try
+            {
+                string[] filterKeys = new string[] { "dlg.lrdp_filter", "dlg.import_filter", "ed.vmx_filter", "dlg.png_filter" };
+                Loc.SetLanguage("en");
+
+                Dictionary<string, string[]> enFilterParts = new Dictionary<string, string[]>(StringComparer.Ordinal);
+                foreach (string fk in filterKeys)
+                {
+                    string enVal = Loc.T(fk);
+                    if (enVal.IndexOf("\\|", StringComparison.Ordinal) >= 0)
+                    {
+                        throw new InvalidOperationException("Filter key contains escaped pipe in [en]: " + fk);
+                    }
+                    string[] parts = enVal.Split('|');
+                    if (parts.Length < 2 || (parts.Length % 2) != 0)
+                    {
+                        throw new InvalidOperationException("Filter key has invalid segment count in [en]: " + fk);
+                    }
+                    enFilterParts[fk] = parts;
+                }
+
+                Dictionary<string, List<string>> enPlaceholders = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                foreach (string key in enKeys)
+                {
+                    enPlaceholders[key] = ExtractFormatTokens(Loc.T(key));
+                }
+
+                object[] dummyArgs = new object[] { "A", "B", 123, 456, "E", "F", "G", "H" };
+                IList<LanguageItem> langs = Loc.GetSupportedLanguages();
+                foreach (LanguageItem lang in langs)
+                {
+                    Loc.SetLanguage(lang.Code);
+
+                    foreach (string fk in filterKeys)
+                    {
+                        string val = Loc.T(fk);
+                        if (val.IndexOf("\\|", StringComparison.Ordinal) >= 0)
+                        {
+                            throw new InvalidOperationException(string.Format("Escaped pipe '\\|' in {0}:{1}", lang.Code, fk));
+                        }
+                        string[] parts = val.Split('|');
+                        string[] expectedParts = enFilterParts[fk];
+                        if (parts.Length != expectedParts.Length || (parts.Length % 2) != 0)
+                        {
+                            throw new InvalidOperationException(string.Format("Filter segment count mismatch in {0}:{1} (expected {2}, got {3})",
+                                lang.Code, fk, expectedParts.Length, parts.Length));
+                        }
+                        for (int i = 0; i < parts.Length; i++)
+                        {
+                            if ((i % 2) == 0)
+                            {
+                                if (string.IsNullOrWhiteSpace(parts[i]))
+                                {
+                                    throw new InvalidOperationException(string.Format("Empty filter description in {0}:{1} segment {2}", lang.Code, fk, i));
+                                }
+                            }
+                            else
+                            {
+                                if (!string.Equals(parts[i], expectedParts[i], StringComparison.Ordinal))
+                                {
+                                    throw new InvalidOperationException(string.Format("Filter pattern mismatch in {0}:{1} (expected '{2}', got '{3}')",
+                                        lang.Code, fk, expectedParts[i], parts[i]));
+                                }
+                            }
+                        }
+                        using (OpenFileDialog testDlg = new OpenFileDialog())
+                        {
+                            testDlg.Filter = val;
+                        }
+                    }
+
+                    foreach (string key in enKeys)
+                    {
+                        string val = Loc.T(key);
+                        List<string> expectedTokens = enPlaceholders[key];
+                        List<string> actualTokens = ExtractFormatTokens(val);
+                        if (actualTokens.Count != expectedTokens.Count)
+                        {
+                            throw new InvalidOperationException(string.Format("Placeholder count mismatch in {0}:{1} (expected [{2}], got [{3}])",
+                                lang.Code, key, string.Join(", ", expectedTokens.ToArray()), string.Join(", ", actualTokens.ToArray())));
+                        }
+                        for (int i = 0; i < expectedTokens.Count; i++)
+                        {
+                            if (!string.Equals(actualTokens[i], expectedTokens[i], StringComparison.Ordinal))
+                            {
+                                throw new InvalidOperationException(string.Format("Placeholder mismatch in {0}:{1} (expected '{2}', got '{3}')",
+                                    lang.Code, key, expectedTokens[i], actualTokens[i]));
+                            }
+                        }
+                        if (expectedTokens.Count > 0)
+                        {
+                            string formatted = string.Format(val, dummyArgs);
+                            if (string.IsNullOrEmpty(formatted))
+                            {
+                                throw new InvalidOperationException("Formatted string unexpectedly empty for " + lang.Code + ":" + key);
+                            }
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Loc.SetLanguage(prevLang);
+            }
+        }
+
+        private static List<string> LoadEnglishKeysFromResource()
+        {
+            List<string> keys = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("strings.txt"))
+            {
+                if (stream == null) return keys;
+                using (StreamReader reader = new StreamReader(stream, Encoding.UTF8))
+                {
+                    bool inEn = false;
+                    string raw;
+                    while ((raw = reader.ReadLine()) != null)
+                    {
+                        string line = raw.Trim();
+                        if (line.Length == 0 || line[0] == '#' || line[0] == ';') continue;
+                        if (line.Length > 2 && line[0] == '[' && line[line.Length - 1] == ']')
+                        {
+                            string section = line.Substring(1, line.Length - 2).Trim();
+                            inEn = string.Equals(section, "en", StringComparison.OrdinalIgnoreCase);
+                            continue;
+                        }
+                        if (!inEn) continue;
+                        int eq = line.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string key = line.Substring(0, eq).Trim();
+                        if (seen.Add(key))
+                        {
+                            keys.Add(key);
+                        }
+                    }
+                }
+            }
+            return keys;
+        }
+
+        private static List<string> ExtractFormatTokens(string value)
+        {
+            List<string> tokens = new List<string>();
+            if (string.IsNullOrEmpty(value)) return tokens;
+            MatchCollection matches = Regex.Matches(value, @"\{[0-9]+(?:[,:][^}]*)?\}");
+            foreach (Match m in matches)
+            {
+                tokens.Add(m.Value);
+            }
+            tokens.Sort(StringComparer.Ordinal);
+            return tokens;
+        }
+
+        private static void VerifyDialogLayouts()
+        {
+            string prevLang = Loc.CurrentCode;
+            string prevTheme = ThemeService.CurrentMode;
+            try
+            {
+                ThemeService.SetTheme("Dark");
+
+                IList<LanguageItem> allLangs = Loc.GetSupportedLanguages();
+                VmProfile sampleProf = new VmProfile
+                {
+                    Name = "AuditVM",
+                    Host = "192.168.10.21",
+                    Username = "dev",
+                    Hypervisor = HypervisorType.HyperV,
+                    HyperVAutoStart = true,
+                    HyperVAutoDetectIp = true,
+                    HyperVVmName = "AuditVM",
+                    DriveMode = ResourceRedirectMode.Selected,
+                    SelectedDrives = new List<string> { "C:" }
+                };
+
+                foreach (LanguageItem langItem in allLangs)
+                {
+                    string lang = langItem.Code;
+                    Loc.SetLanguage(lang);
+                    using (ProfileEditorForm ed = new ProfileEditorForm(sampleProf))
+                    {
+                        ed.ShowInTaskbar = false;
+                        ed.Opacity = 0;
+                        ed.StartPosition = FormStartPosition.Manual;
+                        ed.Location = new Point(40, 40);
+                        ed.Show();
+                        Application.DoEvents();
+
+                        TabControl tabs = null;
+                        foreach (Control c in ed.Controls)
+                        {
+                            TabControl tc = c as TabControl;
+                            if (tc != null)
+                            {
+                                tabs = tc;
+                                break;
+                            }
+                        }
+                        if (tabs == null || tabs.TabPages.Count != 3)
+                        {
+                            throw new InvalidOperationException("ProfileEditorForm missing expected 3-tab TabControl.");
+                        }
+
+                        for (int tabIdx = 0; tabIdx < tabs.TabPages.Count; tabIdx++)
+                        {
+                            ed.SelectTab(tabIdx);
+                            Application.DoEvents();
+                            TabPage page = tabs.TabPages[tabIdx];
+                            AssertNoSiblingOverlap(page, "ProfileEditorForm[" + lang + "].Tab" + tabIdx);
+                        }
+
+                        ed.SelectTab(2);
+                        Application.DoEvents();
+                        TabPage tabDevices = tabs.TabPages[2];
+                        if (!tabDevices.AutoScroll)
+                        {
+                            throw new InvalidOperationException("ProfileEditorForm tabDevices.AutoScroll must remain true.");
+                        }
+                        if (ed.ClientSize.Height >= 660)
+                        {
+                            if (tabDevices.DisplayRectangle.Height > tabDevices.ClientSize.Height)
+                            {
+                                throw new InvalidOperationException(string.Format(
+                                    "ProfileEditorForm[{0}] tabDevices DisplayRectangle.Height ({1}) exceeds ClientSize.Height ({2}).",
+                                    lang, tabDevices.DisplayRectangle.Height, tabDevices.ClientSize.Height));
+                            }
+                            if (tabDevices.VerticalScroll.Visible)
+                            {
+                                throw new InvalidOperationException("ProfileEditorForm[" + lang + "] tabDevices VerticalScroll is unexpectedly visible.");
+                            }
+                        }
+
+                        ed.Close();
+                    }
+                }
+
+                bool[] exportModes = new bool[] { true, false };
+                foreach (LanguageItem langItem in allLangs)
+                {
+                    string lang = langItem.Code;
+                    Loc.SetLanguage(lang);
+                    foreach (bool isExport in exportModes)
+                    {
+                        using (BackupPasswordDialog bak = new BackupPasswordDialog(isExport))
+                        {
+                            if (bak.AutoScaleMode != AutoScaleMode.Font)
+                            {
+                                throw new InvalidOperationException("BackupPasswordDialog[" + lang + "] must use AutoScaleMode.Font.");
+                            }
+                            bak.ShowInTaskbar = false;
+                            bak.Opacity = 0;
+                            bak.StartPosition = FormStartPosition.Manual;
+                            bak.Location = new Point(40, 40);
+                            bak.Show();
+                            Application.DoEvents();
+
+                            AssertNoSiblingOverlap(bak, string.Format("BackupPasswordDialog[{0},export={1}]", lang, isExport));
+                            bak.Close();
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                Loc.SetLanguage(prevLang);
+                ThemeService.SetTheme(prevTheme);
+            }
+        }
+
+        private static void AssertNoSiblingOverlap(Control container, string context)
+        {
+            List<Control> visible = new List<Control>();
+            foreach (Control c in container.Controls)
+            {
+                if (c.Visible)
+                {
+                    visible.Add(c);
+                }
+            }
+
+            for (int i = 0; i < visible.Count; i++)
+            {
+                Control a = visible[i];
+                Rectangle ra = a.Bounds;
+                for (int j = i + 1; j < visible.Count; j++)
+                {
+                    Control b = visible[j];
+                    Rectangle rb = b.Bounds;
+                    if (ra.IntersectsWith(rb))
+                    {
+                        throw new InvalidOperationException(string.Format(
+                            "Overlapping sibling controls in {0}: {1}('{2}', {3}) vs {4}('{5}', {6})",
+                            context, a.GetType().Name, a.Text, ra, b.GetType().Name, b.Text, rb));
+                    }
+                }
+            }
+
+            foreach (Control c in visible)
+            {
+                if (c is GroupBox || c is Panel)
+                {
+                    AssertNoSiblingOverlap(c, context + "." + c.GetType().Name);
+                }
             }
         }
 

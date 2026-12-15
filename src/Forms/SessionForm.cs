@@ -116,6 +116,7 @@ namespace LiteRDP.Forms
         private Point _lastNormalLocation;
         private volatile bool _connectCancelled;
         private int _connectGeneration;
+        private bool _suppressStaleDisconnect;
         private InactiveWheelFilter _wheelFilter;
         private bool _wheelFilterRegistered;
         private Panel _borderlessBar;
@@ -341,6 +342,30 @@ namespace LiteRDP.Forms
             menu.Items.Add(Loc.T("sys.reconnect"), null, delegate { StartConnect(); });
             menu.Items.Add(Loc.T("sess.btn_close"), null, delegate { Close(); });
             ThemeService.ApplyToContextMenu(menu);
+            menu.Closed += delegate
+            {
+                if (IsHandleCreated && !IsDisposed)
+                {
+                    try
+                    {
+                        BeginInvoke(new Action(delegate
+                        {
+                            if (!menu.IsDisposed)
+                            {
+                                menu.Dispose();
+                            }
+                        }));
+                        return;
+                    }
+                    catch
+                    {
+                    }
+                }
+                if (!menu.IsDisposed)
+                {
+                    menu.Dispose();
+                }
+            };
             return menu;
         }
 
@@ -1062,8 +1087,15 @@ namespace LiteRDP.Forms
                 {
                     if (!saveToFile)
                     {
-                        Clipboard.SetImage(captured);
-                        FlashTitleTag(Loc.T("tag.shot_copied"));
+                        try
+                        {
+                            Clipboard.SetDataObject(captured, true, 5, 100);
+                            FlashTitleTag(Loc.T("tag.shot_copied"));
+                        }
+                        catch (Exception ex)
+                        {
+                            MessageBox.Show(this, Loc.Tf("dlg.clip_err", ex.Message), "LiteRDP", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        }
                     }
                     else
                     {
@@ -1072,7 +1104,7 @@ namespace LiteRDP.Forms
                             string safeName = GetDisplayTitle();
                             foreach (char ch in Path.GetInvalidFileNameChars()) safeName = safeName.Replace(ch, '_');
                             sfd.Title = Loc.T("dlg.shot_title");
-                            sfd.Filter = "PNG Image (*.png)|*.png";
+                            sfd.Filter = Loc.T("dlg.png_filter");
                             sfd.DefaultExt = "png";
                             sfd.FileName = string.Format("LiteRDP_{0}_{1:yyyyMMdd_HHmmss}.png", safeName, DateTime.Now);
                             if (sfd.ShowDialog(this) == DialogResult.OK)
@@ -1349,11 +1381,18 @@ namespace LiteRDP.Forms
                     false);
 
                 string password = StorageService.DecryptPassword(_profile.EncryptedPassword);
+                bool wasActive = _rdpHost.HasActiveConnection;
+                _suppressStaleDisconnect = wasActive;
                 _rdpHost.SafeDisconnect();
+                if (!wasActive)
+                {
+                    _suppressStaleDisconnect = false;
+                }
                 _rdpHost.ConfigureAndConnect(_profile, password);
             }
             catch (Exception ex)
             {
+                _suppressStaleDisconnect = false;
                 ShowOverlay(Loc.T("sess.connect_err"), ex.Message, true, false);
             }
         }
@@ -1376,6 +1415,7 @@ namespace LiteRDP.Forms
 
         private void OnRdpConnected(object sender, EventArgs e)
         {
+            _suppressStaleDisconnect = false;
             _overlayPanel.Visible = false;
             _rdpHost.SuppressBuiltInStatusOverlay();
             ScheduleStatusOverlayCleanup();
@@ -1419,6 +1459,12 @@ namespace LiteRDP.Forms
 
         private void OnRdpDisconnected(object sender, RdpDisconnectedEventArgs e)
         {
+            bool absorbStale = _suppressStaleDisconnect && e.Reason == 1;
+            _suppressStaleDisconnect = false;
+            if (absorbStale)
+            {
+                return;
+            }
             // Коды 1 (local disconnect) и 2/3 (remote logoff/disconnect by user) — без пугающей ошибки.
             string msg = string.IsNullOrWhiteSpace(e.Description)
                 ? Loc.Tf("sess.closed_code", e.Reason)
@@ -1428,6 +1474,7 @@ namespace LiteRDP.Forms
 
         private void OnRdpFatalError(object sender, RdpFatalErrorEventArgs e)
         {
+            _suppressStaleDisconnect = false;
             ShowOverlay(Loc.T("sess.fatal"), Loc.Tf("sess.error_code", e.ErrorCode), true, false);
         }
 
